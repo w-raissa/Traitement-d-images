@@ -1,0 +1,140 @@
+\documentclass[11pt,a4paper,twoside,openany]{report}
+
+% ---------------------------------------------------------------- langue, polices
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage{microtype}
+
+% ---------------------------------------------------------------- mise en page
+\usepackage[a4paper,top=2.6cm,bottom=2.6cm,inner=2.8cm,outer=2.4cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt plus 1pt}
+
+% ---------------------------------------------------------------- maths, tableaux, images
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,array,longtable}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+% ---------------------------------------------------------------- encadré « En clair »
+\usepackage[most]{tcolorbox}
+\newtcolorbox{enclair}{
+  enhanced, breakable, frame hidden, colback=black!4,
+  borderline west={2pt}{0pt}{black!55},
+  left=9pt, right=8pt, top=5pt, bottom=5pt,
+  before skip=8pt, after skip=8pt,
+  fonttitle=\bfseries\small, title={En clair}, coltitle=black, colbacktitle=black!4,
+  attach boxed title to top left={yshift=-1mm}, boxed title style={frame hidden}
+}
+\newtcolorbox{piege}{
+  enhanced, breakable, frame hidden, colback=white,
+  borderline west={2pt}{0pt}{black},
+  left=9pt, right=8pt, top=4pt, bottom=4pt,
+  before skip=8pt, after skip=8pt,
+  fonttitle=\bfseries\small, title={Attention}, coltitle=black, colbacktitle=white,
+  attach boxed title to top left={yshift=-1mm}, boxed title style={frame hidden}
+}
+
+% ---------------------------------------------------------------- listings Rust
+\usepackage{listings}
+\lstdefinelanguage{Rust}{
+  keywords={fn,let,mut,pub,struct,impl,enum,match,if,else,for,while,loop,in,use,mod,const,
+            return,as,break,continue,true,false,self,Self,type,trait,where,move,ref,static,crate,dyn,unsafe},
+  keywordstyle=\bfseries,
+  ndkeywords={u8,u16,u32,u64,usize,isize,i32,f32,f64,bool,String,Vec,Option,Result,Some,None,Ok,Err},
+  ndkeywordstyle=\itshape,
+  sensitive=true,
+  comment=[l]{//},
+  commentstyle=\color{black!60}\itshape,
+  morecomment=[s]{/*}{*/},
+  string=[b]",
+  stringstyle=\color{black!75},
+}
+\lstset{
+  language=Rust,
+  basicstyle=\ttfamily\footnotesize,
+  inputencoding=utf8, extendedchars=true,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {à}{{\`a}}1 {ê}{{\^e}}1 {É}{{\'E}}1 {ç}{{\c c}}1
+           {î}{{\^\i}}1 {ù}{{\`u}}1 {ô}{{\^o}}1 {û}{{\^u}}1 {«}{{\guillemotleft}}1 {»}{{\guillemotright}}1,
+  breaklines=true, breakatwhitespace=false, columns=fullflexible, keepspaces=true,
+  showstringspaces=false, tabsize=4, upquote=true,
+  frame=single, rulecolor=\color{black!35}, framesep=4pt,
+  xleftmargin=0pt, aboveskip=8pt, belowskip=6pt,
+}
+
+% ---------------------------------------------------------------- macros
+% Nom de fonction ou de fichier : aucune protection des « _ » nécessaire.
+\usepackage{url}
+\makeatletter
+\g@addto@macro\UrlBreaks{\do\_\do\:\do\,\do\(\do\)\do\<\do\>\do\&\do\*\do\[\do\]}
+\makeatother
+\urlstyle{tt}
+\DeclareUrlCommand\fn{\urlstyle{tt}}
+\setlength{\emergencystretch}{3em}
+\newcommand{\bigO}[1]{\mathcal{O}\!\left(#1\right)}
+\newcommand{\norm}[1]{\left\lVert #1\right\rVert}
+\renewcommand{\vec}[1]{\mathbf{#1}}
+% Rangée de figures : \fig{fichier}{légende}
+\newcommand{\fig}[2]{\begin{minipage}[t]{0.235\linewidth}\centering
+  \includegraphics[width=\linewidth]{figures/#1}\\[2pt]{\scriptsize #2}\end{minipage}}
+
+% ---------------------------------------------------------------- en-têtes
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE]{\small\leftmark}
+\fancyhead[RO]{\small\rightmark}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\small\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+\title{\textbf{Traitement d'images}\\[0.4cm]\large Cours commenté et implémentation en Rust\\[0.2cm]\normalsize Chapitres 1 à 7}
+\author{}
+\date{\today}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{3.5cm}
+  {\Huge\bfseries Traitement d'images\par}
+  \vspace{0.6cm}
+  {\Large Cours commenté et implémentation en Rust\par}
+  \vspace{0.4cm}
+  {\large Introduction, traitements de base, convolution, transformée de Fourier,\\
+  contours, segmentation, images binaires\par}
+  \vfill
+  \begin{tabular}{rl}
+    \toprule
+    Code source & projet Cargo \fn{imgproc} (Rust, sans dépendance externe)\\
+    Fonctions implémentées & une par notion du cours, voir l'annexe~A\\
+    Vérification & 77 tests unitaires, démonstration reproductible\\
+    \bottomrule
+  \end{tabular}
+  \vfill
+  {\large \today}
+\end{titlepage}
+
+\tableofcontents
+
+\include{chapitres/ch0_guide}
+\include{chapitres/ch1_introduction}
+\include{chapitres/ch2_traitements_de_base}
+\include{chapitres/ch3_convolution}
+\include{chapitres/ch4_fourier}
+\include{chapitres/ch5_contours}
+\include{chapitres/ch6_segmentation}
+\include{chapitres/ch7_images_binaires}
+
+\appendix
+\include{chapitres/annexe_a_correspondance}
+\include{chapitres/annexe_b_remarques}
+\include{chapitres/annexe_c_glossaire}
+\include{chapitres/annexe_d_code}
+
+\end{document}

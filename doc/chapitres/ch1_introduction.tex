@@ -1,0 +1,144 @@
+\chapter{Introduction : qu'est-ce qu'une image ?}
+
+\section{Une image est un tableau de nombres}
+
+Une \emph{image numérique} est une matrice de nombres. Chaque case s'appelle un \emph{pixel} (\emph{picture element}) et contient
+la mesure de lumière à cet endroit. Pour une image en \emph{niveaux de gris sur 8 bits}, chaque pixel est un entier de $0$ à $255$,
+où $0$ est le noir et $255$ le blanc. On écrit $I(x,y)$ pour la valeur du pixel de colonne $x$ et de ligne $y$.
+
+\begin{enclair}
+Pense à un mur de salle de bain couvert de petits carreaux, chacun d'une seule teinte de gris. De loin on voit un dessin, de près on ne voit que
+des carreaux. L'image numérique, c'est exactement cela : chaque carreau est un pixel, et au lieu d'une couleur de peinture on garde un nombre qui dit
+\og à quel point c'est clair\fg. L'ordinateur ne voit jamais la voiture des premières diapositives : il voit seulement une grille de nombres
+(autour de 60 pour la carrosserie sombre, autour de 180 pour le fond clair) et doit en déduire le sens.
+\end{enclair}
+
+Le cours distingue deux points de vue :
+\begin{itemize}
+  \item \textbf{mathématique} : une image est un signal 2D $(x,y)$, souvent la projection d'une réalité 3D $(x,y,z)$, c'est-à-dire une matrice de nombres que l'on manipule avec des outils (tout le reste du cours) ;
+  \item \textbf{humain} : une image contient de l'information \emph{sémantique} (un objet, un visage) qu'il faut interpréter au-delà des valeurs numériques. C'est le rôle de la segmentation et de la reconnaissance.
+\end{itemize}
+
+\section{Images naturelles et artificielles}
+
+Une image \textbf{naturelle} provient d'un moyen d'acquisition : caméra, microscope, tomographie, infrarouge, satellite.
+Une image \textbf{artificielle} est fabriquée par ordinateur : synthèse d'images, réalité virtuelle, visualisation scientifique.
+
+\section{Les trois principaux types d'images}
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Type & Contenu d'un pixel & Notation\\
+\midrule
+Niveaux de gris & un entier & $I(x,y)\in[0..255]$\\
+Binaire & noir ou blanc & $I(x,y)\in\{0,1\}$\\
+Couleur (RVB) & trois entiers & $I_R(x,y),\ I_G(x,y),\ I_B(x,y)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Dans l'espace RVB (Rouge, Vert, Bleu, \emph{RGB} en anglais), une image couleur est la superposition de \textbf{trois plans} :
+un plan de rouge, un de vert, un de bleu. Il existe d'autres codages de la couleur que le RVB (le cours ne les détaille pas).
+
+\begin{enclair}
+Imagine trois projecteurs, un rouge, un vert, un bleu, qui éclairent le même écran. Là où seul le rouge est fort, tu vois du rouge ;
+là où les trois sont forts, tu vois du blanc. Chaque pixel a donc \emph{trois} nombres au lieu d'un.
+\end{enclair}
+
+\paragraph{Rust.} \fn{GrayImage}, \fn{BinaryImage} et \fn{RgbImage} (module \fn{image}). \fn{RgbImage::channel(c)} extrait un plan, \fn{RgbImage::from_channels}
+les réassemble, et \fn{RgbImage::to_gray} convertit en gris avec la pondération usuelle de luminance $Y = 0{,}299\,R + 0{,}587\,V + 0{,}114\,B$
+(le cours ne donne pas la formule, il renvoie à l'outil CVIPTools « Color to Gray »).
+
+\section{Acquisition d'une image}
+
+La chaîne est : \emph{monde} $\to$ \emph{caméra} $\to$ \emph{numériseur} $\to$ \emph{image numérique}.
+
+\paragraph{Le capteur.} Le principe général (par exemple une photodiode) : l'énergie incidente est convertie en signal électrique,
+la sortie est \textbf{proportionnelle} à la lumière, et un filtre augmente la sélectivité. On range des capteurs en grille pour obtenir une
+\textbf{matrice 2D}. Le type le plus répandu est le \textbf{CCD} (\emph{Charge-Coupled Device}) : sa réponse est proportionnelle à
+l'\emph{intégrale} de l'énergie lumineuse reçue par chaque élément. Pour la couleur on utilise trois capteurs par pixel, sensibles au rouge, au vert et au bleu.
+
+\begin{enclair}
+Chaque capteur est comme un seau placé sous la pluie : plus il y a de lumière pendant l'exposition, plus le seau se remplit.
+La quantité d'eau dans le seau, c'est la valeur du pixel.
+\end{enclair}
+
+\paragraph{Numériser = échantillonner + quantifier.} Le capteur fournit un voltage \emph{continu} $f(x,y)$, alors que l'ordinateur ne manipule que des
+nombres \emph{discrets}. La conversion analogique/numérique (A/N) comporte deux opérations :
+\begin{itemize}
+  \item l'\textbf{échantillonnage} choisit \emph{où} on mesure, donc le nombre de pixels ; il est limité par la capacité du capteur ;
+  \item la \textbf{quantification} choisit \emph{quelles valeurs} on autorise, donc le nombre de niveaux de gris.
+\end{itemize}
+
+\begin{enclair}
+Tu dessines une colline. Échantillonner, c'est décider combien de piquets tu plantes le long de la colline. Quantifier, c'est arrondir la hauteur de
+chaque piquet au barreau d'échelle le plus proche. Peu de piquets : l'image est grossière (pixelisée). Peu de barreaux : les dégradés deviennent des marches.
+\end{enclair}
+
+\section{Représentation et résolutions}
+
+Une image est une matrice de dimension $M\times N$. Chaque élément est un entier dans $[L_{\min},L_{\max}]$. Si $K$ est le nombre de bits
+par pixel, le nombre de niveaux est
+\[
+  L = 2^{K},
+  \qquad\text{et le nombre de bits pour stocker l'image est}\qquad
+  b = M\times N\times K .
+\]
+Exemple : une image $256\times256$ en $8$ bits compte $L=256$ niveaux et occupe $b=256\cdot256\cdot8=524\,288$ bits, soit $65\,536$ octets (64\,Kio).
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Résolution & Définition & Dépend de\\
+\midrule
+spatiale & le plus petit \emph{détail} discernable & $M\times N$ (échantillonnage)\\
+tonale & le plus petit \emph{changement de gris} discernable & $K$ ou $L$ (quantification)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{figure}[ht]
+\centering
+\fig{01_scene}{scène synthétique (256$\times$192, 8 bits)}\hfill
+\fig{02_quantize_3bits}{quantification à 3 bits (8 niveaux)}\hfill
+\fig{03_subsample_x4}{sous-échantillonnage $\times4$ (64$\times$48)}
+\caption[Résolution tonale et résolution spatiale]{Résolution tonale et résolution spatiale (résultats de \fn{fundamentals::quantize} et \fn{fundamentals::subsample}). Les marches du fond
+apparaissent avec 3 bits ; les bords en escalier avec 4 fois moins de pixels.}
+\end{figure}
+
+\paragraph{Rust.}
+\fn{storage_bits(w,h,k)} calcule $b$, \fn{levels(k)} calcule $L$. \fn{quantize(img,bits)} réduit à \fn{bits} bits puis remet à l'échelle $0..255$
+pour l'affichage ; \fn{subsample(img,factor)} ne garde qu'un pixel sur \fn{factor}.
+\begin{lstlisting}
+pub fn quantize(img: &GrayImage, bits: u32) -> GrayImage {
+    let shift = 8 - bits;                       // on jette les bits de poids faible
+    let max_level = (1u32 << bits) - 1;         // 2^K - 1
+    img.map(|v| (((v >> shift) as u32 * 255) / max_level) as u8)
+}
+\end{lstlisting}
+
+\section{Formats de fichiers}
+
+\begin{center}
+\begin{tabular}{@{}p{3.3cm}p{10.5cm}@{}}
+\toprule
+Format & Particularité\\
+\midrule
+PGM, PPM & sans compression : l'en-tête, puis les pixels écrits les uns après les autres ; PGM = gris 8 bits, PPM = couleur RVB 24 bits. Utiles en entrée et en sortie des traitements.\\
+PNG & compression \textbf{sans perte} : fichier plus petit, pixels inchangés.\\
+JPEG & compression \textbf{avec perte} : valeurs modifiées pour gagner de la place. Bon pour l'\oe il, mauvais pour le traitement. En entrée possible ; éviter pour les résultats.\\
+TIFF, BMP, GIF & TIFF multi-usage avec ou sans compression ; BMP couleur 24 bits sans compression ; GIF couleur 8 bits avec compression.\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Rust.} \fn{GrayImage::read_pgm} et \fn{write_pgm}, \fn{RgbImage::read_ppm} et \fn{write_ppm}. Un fichier PGM binaire (\texttt{P5}) est simplement
+\texttt{P5\textbackslash n largeur hauteur\textbackslash n 255\textbackslash n} suivi des octets des pixels ; le lecteur gère aussi la variante texte (\texttt{P2}, \texttt{P3}) et les commentaires \texttt{\#}.
+
+\section{Profil d'intensité}
+
+Le \textbf{profil d'intensité} d'une ligne est le signal 1D formé par les valeurs des pixels le long de cette ligne. Les plateaux correspondent aux zones uniformes,
+les sauts brusques aux contours, les oscillations rapides au bruit ou aux textures. Cette idée prépare le chapitre~4 (fréquences) et le chapitre~5 (contours).
+
+\paragraph{Rust.} \fn{row_profile}, \fn{col_profile} et \fn{line_profile} (segment quelconque, comme la ligne rouge oblique du cours).

@@ -1,0 +1,129 @@
+\chapter{Détection de contours}
+
+\section{Qu'est-ce qu'un contour ?}
+
+Un \textbf{contour} est une variation brusque d'intensité ; par définition, c'est la frontière qui sépare deux objets. Dans la pratique on détecte toutes les lignes marquant un changement
+d'intensité (le cours parle d'abus de langage). Les discontinuités détectées peuvent venir d'une profondeur, d'une orientation, d'une surface, d'une réflectance ou d'une illumination différentes.
+Trois profils typiques : la \textbf{marche d'escalier}, la \textbf{rampe} et le \textbf{toit}. Le bruit rend les contours plus difficiles à voir.
+
+\begin{enclair}
+Marche le long d'une ligne de pixels : tant que les nombres restent à peu près les mêmes, tu es sur un terrain plat ; quand ils sautent d'un coup (de 20 à 220), tu viens de
+franchir un mur. Un contour, c'est ce mur. Pour le trouver, on mesure la \emph{pente} : là où elle est très forte, il y a un contour.
+\end{enclair}
+
+\section{Première dérivée : le gradient}
+
+La \textbf{première dérivée} est l'opérateur de base. Version discrète : $\dfrac{\Delta I}{\Delta x}=\dfrac{I(x+\Delta x)-I(x)}{\Delta x}$, avec les masques
+$\begin{pmatrix}-1&1\end{pmatrix}$ ou, centré, $\begin{pmatrix}-1&0&1\end{pmatrix}$. Les pixels contours sont ceux où $|f'(x)|>\text{seuil}$.
+\emph{Rust} : \fn{derivative_1d}, \fn{derivative_centered_1d}.
+
+\subsection{Les masques de Roberts, Prewitt et Sobel}
+\[
+\underbrace{\begin{pmatrix}1&0\\0&-1\end{pmatrix}\ \begin{pmatrix}0&1\\-1&0\end{pmatrix}}_{\text{Roberts (1965)}}\qquad
+\underbrace{\begin{pmatrix}-1&0&1\\-1&0&1\\-1&0&1\end{pmatrix}\ \begin{pmatrix}-1&-1&-1\\0&0&0\\1&1&1\end{pmatrix}}_{\text{Prewitt }(G_x,\,G_y)}\qquad
+\underbrace{\begin{pmatrix}-1&0&1\\-2&0&2\\-1&0&1\end{pmatrix}\ \begin{pmatrix}-1&-2&-1\\0&0&0\\1&2&1\end{pmatrix}}_{\text{Sobel }(G_x,\,G_y)}
+\]
+Prewitt et Sobel font \textbf{lissage + dérivée} (sauf Roberts), ce qui les rend moins sensibles au bruit : le masque de Prewitt est le produit
+$\begin{pmatrix}1\\1\\1\end{pmatrix}*\begin{pmatrix}-1&0&1\end{pmatrix}$ (moyenneur $\times$ dérivée) et celui de Sobel
+$\begin{pmatrix}1\\2\\1\end{pmatrix}*\begin{pmatrix}-1&0&1\end{pmatrix}$ (lissage de type gaussien $\times$ dérivée). Ils sont donc séparables : \fn{sobel_separable} calcule le même résultat en deux passes 1D.
+
+\subsection{Norme et direction}
+En 2D on parle de \textbf{gradient} : $\vec G=(G_x,G_y)$, un vecteur qui a une norme et une direction.
+\[
+  |G|=\sqrt{G_x^2+G_y^2}\ \approx\ |G_x|+|G_y|,\qquad \theta=\arctan\!\bigl(G_y/G_x\bigr).
+\]
+La norme (intensité du gradient en chaque pixel) est la mesure la plus utilisée ; la direction est celle du changement le plus fort. $G_x$ détecte les contours \emph{verticaux},
+$G_y$ les contours \emph{horizontaux}.
+
+\paragraph{Seuillage du gradient.} On garde les pixels où $|G|>S$. Un seuil trop bas garde tout le bruit, un seuil trop haut casse les contours (le cours compare $S=25$ et $S=60$).
+
+\paragraph{Rust.} \fn{roberts_kernels}, \fn{prewitt_kernels}, \fn{sobel_kernels} ; \fn{roberts}, \fn{prewitt}, \fn{sobel} renvoient un \fn{Gradient} avec \fn{gx} et \fn{gy} ;
+\fn{Gradient::magnitude}, \fn{magnitude_l1} et \fn{direction} ; \fn{threshold_gradient(&mag, seuil)}.
+\begin{lstlisting}
+pub fn sobel_kernels() -> (Kernel, Kernel) {
+    (Kernel::from_rows(&[&[-1.0, 0.0, 1.0], &[-2.0, 0.0, 2.0], &[-1.0, 0.0, 1.0]]),   // Gx
+     Kernel::from_rows(&[&[-1.0, -2.0, -1.0], &[0.0, 0.0, 0.0], &[1.0, 2.0, 1.0]]))   // Gy
+}
+pub fn direction(&self) -> FloatImage { /* theta = gy.atan2(gx) */ }
+\end{lstlisting}
+
+\begin{piege}
+La formule $\theta=\arctan(G_y/G_x)$ n'est pas définie quand $G_x=0$ et ne distingue pas les quadrants ; le code utilise \fn{atan2(Gy,Gx)}, qui résout les deux problèmes.
+\end{piege}
+
+\section{Seconde dérivée : le Laplacien}
+
+Les contours correspondent aux \textbf{maxima de la première dérivée} et aux \textbf{passages par zéro de la seconde dérivée}. Le \textbf{Laplacien} est
+\[
+  \nabla^2 I=\frac{\partial^2 I}{\partial x^2}+\frac{\partial^2 I}{\partial y^2},
+\]
+approché par une seule matrice de convolution, symétrique en rotation :
+\[
+  \begin{pmatrix}0&1&0\\1&-4&1\\0&1&0\end{pmatrix}\quad\text{ou}\quad\begin{pmatrix}1&1&1\\1&-8&1\\1&1&1\end{pmatrix}.
+\]
+Sur un contour en rampe, la première dérivée présente un maximum et la seconde \textbf{change de signe} (passage par zéro) en plein milieu de la frontière. Sur une marche
+de $20$ à $220$ le Laplacien $4$-voisins vaut $+200$ du côté sombre et $-200$ du côté clair (test \fn{laplacien_zero_sur_zone_plate_et_passage_par_zero_sur_marche}).
+
+\paragraph{Rust.} \fn{laplacian_kernel_4}, \fn{laplacian_kernel_8}, \fn{laplacian(img,kernel)}, \fn{zero_crossings(&lap, min_jump)} (un pixel est marqué si le signe change avec son voisin de droite ou du bas, avec un saut minimal pour ignorer les petites oscillations),
+et \fn{laplacian_of_gaussian} (on lisse d'abord, car le Laplacien amplifie fortement le bruit).
+
+\section{Quel opérateur choisir ?}
+
+Aucun opérateur n'est parfait : on obtient des contours incomplets, des pixels superflus, des manques, des erreurs de position et d'orientation. Un détecteur de contours n'est qu'une \emph{première étape}
+de la chaîne de segmentation. Pour affiner, le code ajoute deux étapes classiques :
+\begin{itemize}
+  \item la \textbf{suppression des non-maxima} (\fn{non_max_suppression}) : un contour doit avoir une épaisseur de 1 pixel ; on ne garde un pixel que s'il est maximum local de $|G|$ dans la direction du gradient ;
+  \item le détecteur de type \textbf{Canny} (\fn{canny}) : lissage gaussien $\to$ Sobel $\to$ suppression des non-maxima $\to$ seuillage par hystérésis (chapitre~7).
+\end{itemize}
+
+\begin{figure}[ht]
+\centering
+\fig{20_sobel}{norme du gradient de Sobel}\hfill
+\fig{21_laplacien_zero_crossing}{passages par zéro du LoG}\hfill
+\fig{22_canny}{contours de type Canny}\hfill
+\fig{24_hough_droites}{droites trouvées par Hough}
+\caption{Détection de contours sur la scène synthétique. Le Laplacien donne des contours plus fins mais plus sensibles au bruit.}
+\end{figure}
+
+\section{Approche globale : la transformée de Hough}
+
+Les opérateurs précédents trouvent des \emph{pixels} contours. La transformée de Hough cherche le contour \emph{au complet} : ici, des \textbf{droites}.
+
+\subsection{Du plan $x$-$y$ au plan paramétrique $a$-$b$}
+Une droite s'écrit $y_i=a\,x_i+b$. Par un point $(x_i,y_i)$ passent une infinité de droites ; dans le plan des paramètres $(a,b)$ elles forment \emph{une} droite $b=-x_ia+y_i$.
+Tous les points alignés sur une même droite $(a',b')$ du plan $x$-$y$ donnent des droites du plan $(a,b)$ qui se croisent \emph{en un seul point} $(a',b')$.
+
+\begin{enclair}
+Chaque pixel contour \emph{vote} pour toutes les droites qui pourraient passer par lui. Si beaucoup de pixels sont alignés, ils votent tous pour la même droite, et cette droite reçoit
+une pile de votes. On cherche simplement la droite qui a le plus de votes, comme on cherche le candidat le plus élu dans un scrutin.
+\end{enclair}
+
+\subsection{Algorithme}
+\begin{enumerate}
+  \item Calculer le gradient de l'image (Sobel, Prewitt, Canny\dots) et ne garder que les pixels contours.
+  \item Créer la matrice d'accumulation (« cellules d'accumulation »), initialisée à zéro.
+  \item Pour chaque pixel contour, tracer sa droite dans l'espace des paramètres : incrémenter toutes les cellules correspondantes.
+  \item Les \textbf{pics} maximaux de la matrice indiquent les droites contenant le plus de points.
+\end{enumerate}
+
+\subsection{Représentation polaire}
+Pour une droite verticale $a$ et $b$ sont infinis. Solution : la représentation polaire $(\rho,\theta)$,
+\[
+  \rho=x\cos\theta+y\sin\theta,\qquad \theta\in[0,\pi[ .
+\]
+Un point devient alors une \emph{sinusoïde} dans le plan $(\theta,\rho)$ ; $\theta=\pm90^\circ$ décrit une droite horizontale.
+
+\paragraph{Rust.} \fn{hough_ab} (espace $(a,b)$, à but pédagogique) et \fn{hough_lines(&edges, n_theta)} (espace polaire).
+\begin{lstlisting}
+for y in 0..edges.height {
+    for x in 0..edges.width {
+        if !edges.get(x, y) { continue; }
+        for (t, &(c, s)) in trig.iter().enumerate() {            // c = cos(theta), s = sin(theta)
+            let rho = (x as f32 * c + y as f32 * s).round() as i32;
+            votes[t * n_rho + (rho + rho_max) as usize] += 1;    // le pixel vote
+        }
+    }
+}
+\end{lstlisting}
+\fn{HoughSpace::peaks(n, min_votes, radius)} extrait les $n$ plus forts pics (en ignorant les cellules voisines d'un pic déjà retenu, sinon un pic épais donnerait des dizaines de droites presque identiques),
+\fn{HoughSpace::to_gray} fabrique l'image des votes, \fn{draw_line(rho,theta)} trace une droite pour visualiser. Test : une ligne horizontale $y=10$ donne un pic à $\theta=\pi/2$, $\rho=10$ avec $30$ votes.

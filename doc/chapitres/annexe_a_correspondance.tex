@@ -1,0 +1,86 @@
+\chapter{Correspondance cours $\to$ fonctions Rust}
+
+Chaque notion du cours, avec la fonction qui l'implémente (module::fonction). Les numéros de diapositives sont ceux des PDF fournis.
+
+\small
+\begin{longtable}{@{}p{1.1cm}p{5.6cm}p{7.4cm}@{}}
+\toprule
+Chap. & Notion du cours & Fonction(s) Rust\\
+\midrule\endfirsthead
+\toprule
+Chap. & Notion du cours & Fonction(s) Rust\\
+\midrule\endhead
+\bottomrule\endlastfoot
+
+1 & Image = matrice, types gris/binaire/couleur & \fn{image::GrayImage}, \fn{BinaryImage}, \fn{RgbImage}, \fn{FloatImage}, \fn{LabelImage}\\
+1 & Plans R, V, B ; conversion couleur $\to$ gris & \fn{RgbImage::channel}, \fn{from_channels}, \fn{to_gray}\\
+1 & Formats PGM / PPM & \fn{read_pgm}, \fn{write_pgm}, \fn{read_ppm}, \fn{write_ppm}\\
+1 & $L=2^K$, $b=M\times N\times K$ & \fn{fundamentals::levels}, \fn{storage_bits}\\
+1 & Résolution tonale (quantification) & \fn{fundamentals::quantize}\\
+1 & Résolution spatiale (échantillonnage) & \fn{fundamentals::subsample}\\
+1 & Profil d'intensité & \fn{row_profile}, \fn{col_profile}, \fn{line_profile}\\
+\midrule
+2 & Histogramme, normalisé, dynamique & \fn{fundamentals::histogram}, \fn{normalized_histogram}, \fn{dynamic_range}\\
+2 & Luminance, contraste & \fn{luminance}, \fn{contrast_std}, \fn{contrast_range}\\
+2 & LUT & \fn{point_ops::build_lut}, \fn{apply_lut}\\
+2 & Transformation linéaire & \fn{linear_stretch_lut}, \fn{linear_stretch}\\
+2 & Linéaire avec saturation & \fn{linear_stretch_saturated}\\
+2 & Linéaire par morceaux & \fn{piecewise_linear}\\
+2 & Correction gamma, négatif & \fn{gamma_correction}, \fn{negative}\\
+2 & Égalisation globale (4 étapes) & \fn{equalization_lut}, \fn{equalize}\\
+2 & Égalisation locale (fenêtre $7\times7$) & \fn{equalize_local(img, 3)}\\
+2 & ET, OU & \fn{and}, \fn{or}, \fn{xor}\\
+2 & Addition, soustraction, multiplication, mélange & \fn{add}, \fn{subtract}, \fn{abs_diff}, \fn{multiply}, \fn{blend}\\
+2 & Plus proche voisin & \fn{interpolation::replicate}, \fn{resize(..., Nearest)}\\
+2 & Bilinéaire (1D et 2D) & \fn{linear_upsample2_1d}, \fn{resize(..., Bilinear)}\\
+2 & Bicubique (1D $\times2$, $\times3$, 2D) & \fn{cubic_upsample2_1d}, \fn{cubic_upsample3_1d}, \fn{resize(..., Bicubic)}\\
+\midrule
+3 & Convolution, masque, normalisation & \fn{convolution::Kernel}, \fn{correlate}, \fn{convolve}, \fn{filter_gray}\\
+3 & Gestion des bords (zéro, partielle, miroir) & \fn{convolution::Border}\\
+3 & Noyau séparable & \fn{outer_kernel}, \fn{convolve_separable}\\
+3 & Filtre moyenneur & \fn{mean_kernel}, \fn{mean_filter}\\
+3 & Filtre gaussien (noyau $5\times5/98$) & \fn{gaussian_kernel_course_5x5}, \fn{gaussian_kernel}, \fn{gaussian_filter}\\
+3 & Médian, minimum, maximum & \fn{median_filter}, \fn{min_filter}, \fn{max_filter}, \fn{rank_filter}\\
+3 & Bruit « poivre et sel » (pour tester) & \fn{synth::add_salt_pepper}\\
+\midrule
+4 & Nombres complexes, norme & \fn{fourier::Complex}, \fn{ComplexImage::magnitude}\\
+4 & FFT 1D, 2D, inverse & \fn{fft_1d}, \fn{fft_2d}\\
+4 & Pré-traitement (puissance de 2) & \fn{to_complex_padded}, \fn{next_pow2}\\
+4 & Inversion des quadrants & \fn{fftshift}\\
+4 & Spectre, spectre rehaussé $\log(1+|F|)$ & \fn{magnitude_image}, \fn{log_spectrum_image}, \fn{spectrum}\\
+4 & Filtrage par multiplication du spectre & \fn{filter_frequency}\\
+4 & Passe-bas, passe-haut, gaussien, notch & \fn{ideal_lowpass}, \fn{ideal_highpass}, \fn{gaussian_lowpass}, \fn{notch}, \fn{lowpass}, \fn{highpass}\\
+4 & Rehaussement de contraste & \fn{enhance_with_highpass}\\
+4 & Bandes de fréquences (\% d'énergie) & \fn{energy_radius}\\
+\midrule
+5 & Dérivée discrète & \fn{edges::derivative_1d}, \fn{derivative_centered_1d}\\
+5 & Roberts, Prewitt, Sobel & \fn{roberts}, \fn{prewitt}, \fn{sobel}, \fn{sobel_separable}, \fn{*_kernels}\\
+5 & Norme et direction du gradient & \fn{Gradient::magnitude}, \fn{magnitude_l1}, \fn{direction}\\
+5 & Seuillage du gradient & \fn{threshold_gradient}\\
+5 & Laplacien, passages par zéro & \fn{laplacian}, \fn{laplacian_kernel_4}, \fn{laplacian_kernel_8}, \fn{zero_crossings}, \fn{laplacian_of_gaussian}\\
+5 & Contours fins (non-maxima), Canny & \fn{non_max_suppression}, \fn{canny}\\
+5 & Hough $(a,b)$ et polaire & \fn{hough_ab}, \fn{hough_lines}, \fn{HoughSpace::peaks}, \fn{draw_line}\\
+\midrule
+6 & Seuillage simple, multiple & \fn{segmentation::threshold}, \fn{multi_threshold}\\
+6 & Choix du seuil (moyenne, mi-chemin, médiane) & \fn{threshold_mean}, \fn{threshold_midrange}, \fn{threshold_median}\\
+6 & Otsu & \fn{within_class_variance}, \fn{otsu_from_histogram}, \fn{otsu_threshold}\\
+6 & Seuillage adaptatif (sous-images, voisinage) & \fn{adaptive_threshold_tiles}, \fn{adaptive_threshold_mean}\\
+6 & K-moyennes (intensité, couleur) & \fn{kmeans}, \fn{kmeans_gray}, \fn{kmeans_color}\\
+6 & Division-fusion & \fn{split_and_merge}, \fn{Homogeneity}\\
+6 & Croissance de régions, germes & \fn{region_growing}, \fn{auto_seeds}\\
+\midrule
+7 & Connexité 4 / 8 & \fn{binary::Connectivity}, \fn{N4}, \fn{N8}\\
+7 & Distances D4, D8 & \fn{d4}, \fn{d8}, \fn{d_euclid}\\
+7 & Codage de Freeman, suivi de contour & \fn{freeman8}, \fn{freeman4}, \fn{chain_code}, \fn{find_start}, \fn{trace_contour}\\
+7 & Étiquetage (deux parcours / union-find) & \fn{label_two_pass}, \fn{label_union_find}, \fn{count_components}\\
+7 & Nettoyage, trous & \fn{remove_small_components}, \fn{fill_holes}\\
+7 & Hystérésis & \fn{hysteresis_threshold}\\
+7 & Érosion, dilatation, ouverture, fermeture & \fn{erode}, \fn{dilate}, \fn{open}, \fn{close}, \fn{StructuringElement}\\
+7 & Gradients interne, externe, morphologique & \fn{gradient_internal}, \fn{gradient_external}, \fn{gradient_morphological}\\
+\end{longtable}
+\normalsize
+
+\section*{Fonctionnalités hors cours ajoutées pour la complétude}
+
+\fn{point_ops::xor}, \fn{negative}, \fn{gaussian_lowpass}, \fn{sobel_separable}, \fn{laplacian_of_gaussian}, \fn{non_max_suppression}, \fn{canny}, \fn{adaptive_threshold_mean},
+\fn{auto_seeds}, \fn{remove_small_components}, \fn{fill_holes}. Elles relient les chapitres entre eux (par exemple Canny combine les chapitres 3, 5 et 7) et servent aux démonstrations.

@@ -1,0 +1,75 @@
+\chapter*{Guide d'utilisation}
+\addcontentsline{toc}{chapter}{Guide d'utilisation}
+\markboth{Guide d'utilisation}{Guide d'utilisation}
+
+Ce document reprend les sept chapitres du cours de traitement d'images (Introduction, Traitements de base,
+Convolution, Transformée de Fourier, Contours, Segmentation, Images binaires). Pour chaque notion il donne :
+une explication simple, la définition précise avec ses formules, l'algorithme, puis la fonction Rust qui
+l'implémente. Le code complet accompagne le document ; il est reproduit en annexe~D.
+
+\section*{Comment lire un chapitre}
+
+\begin{itemize}
+  \item Les encadrés \textbf{En clair} donnent l'idée avec une image de la vie courante, sans retirer le vocabulaire technique : on garde les bons mots (pixel, noyau, gradient\dots) mais on les explique.
+  \item Le texte courant donne la définition rigoureuse, les formules et les algorithmes du cours.
+  \item Les encadrés \textbf{Attention} signalent un piège, une coquille du cours ou un choix d'implémentation.
+  \item Les paragraphes \textbf{Rust} indiquent les fonctions correspondantes et en montrent l'essentiel.
+\end{itemize}
+
+\section*{Organisation du projet}
+
+\begin{lstlisting}[language={},basicstyle=\ttfamily\small,frame=single]
+imgproc/
+  Cargo.toml
+  src/
+    lib.rs            declare les modules
+    image.rs          GrayImage, FloatImage, BinaryImage, LabelImage, RgbImage + PGM/PPM
+    fundamentals.rs   histogramme, luminance, contraste, quantification, profils   (ch. 1-2)
+    point_ops.rs      LUT, etirement, gamma, egalisation, operations entre images  (ch. 2)
+    interpolation.rs  plus proche voisin, bilineaire, bicubique                    (ch. 2)
+    convolution.rs    noyaux, bords, moyenneur, gaussien, median, min, max          (ch. 3)
+    fourier.rs        FFT 1D/2D, spectre, filtres passe-bas, passe-haut, notch      (ch. 4)
+    edges.rs          Roberts, Prewitt, Sobel, Laplacien, Canny, Hough              (ch. 5)
+    segmentation.rs   seuillage, Otsu, k-moyennes, division-fusion, croissance      (ch. 6)
+    binary.rs         connexite, Freeman, etiquetage, morphologie, hysteresis       (ch. 7)
+    synth.rs          images de test et bruit
+    main.rs           programme en ligne de commande
+  doc/                ce document
+\end{lstlisting}
+
+\paragraph{Pourquoi chaque fichier existe.} Un module par chapitre du cours : on retrouve ainsi immédiatement où se trouve
+une fonction. \fn{image.rs} est le socle : sans lui aucun autre module ne compile, car tous manipulent ses types.
+\fn{synth.rs} fournit des images de test reproductibles pour que les tests et la démonstration ne dépendent d'aucun fichier extérieur.
+
+\section*{Installer et lancer}
+
+\begin{lstlisting}[language={},basicstyle=\ttfamily\small,frame=single]
+# 1. installer Rust (une seule fois) : https://rustup.rs
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+
+# 2. dans le dossier du projet
+cargo test                         # lance les 77 tests
+cargo build --release              # compile (version rapide)
+cargo run --release -- demo out    # ecrit 38 images de demonstration dans out/
+cargo doc --open                   # documentation generee a partir du code
+
+# 3. appliquer une operation a votre propre image
+./target/release/imgproc otsu    photo.pgm resultat.pgm
+./target/release/imgproc gaussian photo.pgm flou.pgm 5 1.2
+./target/release/imgproc canny   photo.pgm contours.pgm 1.4 20 60
+\end{lstlisting}
+
+Le programme lit les fichiers PGM (niveaux de gris) et PPM (couleur), formats sans compression recommandés par le cours.
+Pour convertir une photo JPEG : \fn{magick photo.jpg -colorspace Gray photo.pgm} (ImageMagick), ou « Exporter » depuis GIMP.
+Le cours le rappelle : le JPEG est excellent pour l'\oe il mais mauvais pour le traitement, car il perd de l'information ;
+on évite donc d'enregistrer les résultats en JPEG.
+
+\section*{Conventions du code}
+
+\begin{itemize}
+  \item Le pixel $(x,y)$ est à la colonne $x$ et à la ligne $y$ ; l'origine est en \textbf{haut à gauche} et $y$ croît vers le bas.
+  \item Une image en niveaux de gris est un \fn{Vec<u8>} rangé ligne par ligne (\fn{GrayImage}). Les résultats intermédiaires qui peuvent être négatifs ou dépasser 255 (gradients, Laplacien, convolutions) utilisent \fn{FloatImage} (réels \fn{f32}).
+  \item Dans une image binaire \fn{BinaryImage}, $1$ désigne l'objet et $0$ le fond, comme dans le cours.
+  \item Aucune bibliothèque externe : la FFT, la convolution, Otsu, les k-moyennes, etc. sont écrits à la main, ce qui est le but pédagogique.
+  \item Chaque fonction publique a un commentaire de documentation qui renvoie à la notion du cours, et au moins un test qui vérifie un résultat calculé à la main.
+\end{itemize}

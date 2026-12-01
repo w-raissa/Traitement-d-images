@@ -1,0 +1,190 @@
+\chapter{Traitements de base}
+
+Dans ce chapitre chaque pixel est traité \emph{seul} : on lit sa valeur et on la remplace par une autre qui ne dépend que d'elle
+(transformation \textbf{ponctuelle}, voir le chapitre~3 pour la comparaison avec les transformations locales et globales).
+
+\section{Histogramme, dynamique, luminance et contraste}
+
+L'\textbf{histogramme} $H(k)$ est le nombre de pixels de l'image ayant la valeur $k$. L'histogramme \emph{normalisé} $P(k)=H(k)/N_{bp}$
+($N_{bp}$ : nombre de pixels) est une distribution de probabilité : sa somme vaut $1$. La \textbf{dynamique} d'une image est l'intervalle
+$[v_{\min},v_{\max}]$ des valeurs réellement présentes.
+
+\begin{enclair}
+Pour chaque teinte de gris, de $0$ à $255$, tu comptes combien de pixels l'ont, et tu empiles les résultats en barres. Une image sombre a toutes ses barres à gauche,
+une image claire à droite, une image terne les a toutes serrées au milieu.
+\end{enclair}
+
+\begin{itemize}
+  \item \textbf{Luminance} (ou brillance) : la \emph{moyenne} de tous les pixels, $\bar I=\frac1{MN}\sum_{x,y}I(x,y)$. Deux images qui ne diffèrent que par la luminance sont l'une plus claire que l'autre.
+  \item \textbf{Contraste} : défini de plusieurs façons. (1) l'\emph{écart-type} des niveaux de gris, $\sigma=\sqrt{\frac1{MN}\sum (I-\bar I)^2}$ ; (2) l'écart $v_{\max}-v_{\min}$ entre le niveau maximal et minimal.
+\end{itemize}
+
+\paragraph{Rust.} \fn{histogram}, \fn{normalized_histogram}, \fn{dynamic_range}, \fn{luminance}, \fn{contrast_std} et \fn{contrast_range} (module \fn{fundamentals}).
+
+\section{Améliorer le contraste : tables de correspondance}
+
+Toutes les méthodes ci-dessous sont des fonctions $I'=T(I)$ du seul niveau de gris. Au lieu de recalculer la formule pour chaque pixel
+(« pas optimal », dit le cours), on calcule une fois la fonction pour les 256 valeurs possibles, dans une \textbf{LUT} (\emph{Look Up Table}),
+puis on remplace chaque pixel par \fn{LUT[pixel]}.
+
+\begin{lstlisting}
+pub fn build_lut(f: impl Fn(u8) -> u8) -> [u8; 256] { /* f(0), f(1), ... f(255) */ }
+pub fn apply_lut(img: &GrayImage, lut: &[u8; 256]) -> GrayImage {
+    img.map(|v| lut[v as usize])
+}
+\end{lstlisting}
+
+\begin{enclair}
+La LUT est un petit carnet de traduction à 256 lignes : \og si tu vois 37, écris 52\fg. Au lieu de refaire le calcul des millions de fois,
+on le fait 256 fois, et ensuite chaque pixel n'a plus qu'à consulter le carnet.
+\end{enclair}
+
+\subsection{Transformation linéaire (étirement de dynamique)}
+Elle étire $[\min,\max]$ vers $[0,255]$ :
+\[
+  I'(i,j)=\frac{255}{\max-\min}\bigl(I(i,j)-\min\bigr)\qquad\text{(la fraction }\tfrac{I-\min}{\max-\min}\in[0,1]\text{)}.
+\]
+Si l'histogramme occupe déjà toute la plage $[0,255]$, aucun changement n'est visible. \emph{Rust} : \fn{linear_stretch_lut}, \fn{linear_stretch}.
+
+\subsection{Linéaire avec saturation}
+On choisit deux seuils $S_{\min}<S_{\max}$ à l'intérieur de la dynamique ; tout ce qui est en dehors est écrasé :
+\[
+  I'=\frac{255}{S_{\max}-S_{\min}}(I-S_{\min}),\qquad I'\le0\Rightarrow I'=0,\quad I'\ge255\Rightarrow I'=255 .
+\]
+\emph{Rust} : \fn{linear_stretch_saturated(img, s_min, s_max)}.
+
+\subsection{Linéaire par morceaux}
+Plusieurs segments de droites reliant des points de contrôle $(e_k,s_k)$ : on peut, par exemple, étirer fortement les gris moyens et peu les extrêmes.
+\emph{Rust} : \fn{piecewise_linear(img, &[(0,0),(100,200),(255,255)])}.
+
+\subsection{Transformation non linéaire : correction gamma}
+Un écran émet une intensité $I_{\text{émise}}=k\,n^{\gamma}$ avec $\gamma_{\text{écran}}\in[1{,}3;\,3{,}0]$ ; l'\oe il se comporte à peu près comme $\gamma\approx\frac12$ à $\frac13$.
+On précorrige donc l'image avec
+\[
+  n' = n^{1/\gamma},
+\]
+les valeurs étant normalisées dans $[0,1]$ avant l'élévation à la puissance. $\gamma>1$ éclaircit les tons sombres.
+\emph{Rust} : \fn{gamma_correction(img, gamma)}. Le négatif $I'=255-I$ est un autre exemple de fonction non linéaire : \fn{negative}.
+
+\section{Égalisation de l'histogramme}
+
+Pour améliorer le contraste on cherche à \emph{aplatir} l'histogramme. Quand l'étirement linéaire est inefficace (l'histogramme occupe déjà toute la plage), l'égalisation peut encore aider.
+Algorithme en quatre étapes :
+\begin{enumerate}
+  \item calculer l'histogramme $h_i$, $i\in[0,255]$ ;
+  \item le normaliser : $h_n(i)=h_i/N_{bp}$ ;
+  \item calculer la densité de probabilité cumulée : $C(i)=\sum_{j=0}^{i}h_n(j)$ ;
+  \item transformer les niveaux de gris : $f'(x,y)=C\bigl(f(x,y)\bigr)\times255$.
+\end{enumerate}
+
+\textbf{Exemple.} Quatre pixels valent $100,100,110,110$. Alors $h_n(100)=h_n(110)=0{,}5$, donc $C(100)=0{,}5$ et $C(110)=1$ : les valeurs deviennent
+$0{,}5\times255\approx128$ et $255$. Les deux niveaux, très proches, sont maintenant bien écartés.
+
+\begin{lstlisting}
+pub fn equalization_lut(img: &GrayImage) -> [u8; 256] {
+    let h = histogram(img);                       // etape 1
+    let n = img.data.len().max(1) as f64;         // Nbp
+    let mut lut = [0u8; 256];
+    let mut cumulative = 0.0;
+    for i in 0..256 {
+        cumulative += h[i] as f64 / n;            // etapes 2 et 3
+        lut[i] = (cumulative * 255.0).round().clamp(0.0, 255.0) as u8;   // etape 4
+    }
+    lut
+}
+\end{lstlisting}
+
+\begin{enclair}
+On range tous les pixels du plus sombre au plus clair, comme des élèves par taille, puis on leur redistribue les gris de $0$ à $255$ \emph{à parts égales} :
+le dernier tiers des élèves reçoit les gris les plus clairs, et ainsi de suite. Résultat : chaque gris est utilisé à peu près autant, donc l'image utilise toute la plage.
+Une conséquence amusante du cours : une même image prise avec des contrastes différents donne le \emph{même} résultat après égalisation.
+\end{enclair}
+
+\paragraph{Égalisation locale.} Au lieu de l'histogramme de toute l'image, on utilise pour chaque pixel celui de la fenêtre $7\times7$ qui l'entoure :
+\fn{equalize_local(img, 3)} (rayon $3$, fenêtre $(2r+1)^2$). Elle révèle des détails que la version globale écrase.
+
+\begin{piege}
+Dans une zone \emph{parfaitement} plate, tous les pixels de la fenêtre sont $\le$ la valeur centrale, donc $C=1$ et le résultat est blanc (255). C'est un artefact classique
+de l'égalisation locale (visible sur notre scène synthétique, dont les aplats sont parfaits). Sur une image naturelle bruitée, le phénomène disparaît.
+\end{piege}
+
+\begin{figure}[ht]
+\centering
+\fig{04_faible_contraste}{image peu contrastée}\hfill
+\fig{05_etirement_lineaire}{étirement linéaire}\hfill
+\fig{06_egalisation}{égalisation globale}\hfill
+\fig{08_gamma_2_2}{gamma $=2{,}2$}
+\caption{Amélioration du contraste sur la scène synthétique.}
+\end{figure}
+
+\section{Opérations entre images}
+
+Les opérations logiques (ET, OU) agissent bit à bit pixel par pixel ; elles servent par exemple à appliquer un masque. Les opérations arithmétiques
+sont \textbf{saturées} pour rester dans $[0,255]$ :
+\begin{align*}
+  \text{addition} &: R(x,y)=\min\bigl(f(x,y)+g(x,y),\,255\bigr)\\
+  \text{soustraction} &: S(x,y)=\max\bigl(f(x,y)-g(x,y),\,0\bigr)\\
+  \text{multiplication par un ratio} &: S(x,y)=\min\bigl(f(x,y)\times\text{ratio},\,255\bigr)\\
+  \text{mélange} &: 0{,}5\,F(x,y)+0{,}5\,G(x,y)
+\end{align*}
+\begin{itemize}
+  \item L'addition diminue le bruit d'une vue dans une série d'images, ou augmente la luminance (une image ajoutée à elle-même).
+  \item La soustraction détecte des défauts ou des mouvements. $|f-g|$ (différence absolue) évite de perdre le signe.
+  \item La multiplication améliore le contraste ou la luminosité (par exemple $\times1{,}2$ ou $\times1{,}5$).
+\end{itemize}
+
+\begin{piege}
+La diapositive sur la multiplication écrit $S=\max(f\times\text{ratio};255)$ : avec \emph{max} le résultat vaudrait toujours au moins $255$. Il faut \textbf{min}, comme pour l'addition. Le code utilise \texttt{min}.
+\end{piege}
+
+\paragraph{Rust.} \fn{and}, \fn{or}, \fn{xor}, \fn{add}, \fn{subtract}, \fn{abs_diff}, \fn{blend}, \fn{multiply}. Elles retournent une erreur
+(\fn{ImgError::Size}) si les deux images n'ont pas les mêmes dimensions. L'addition saturée utilise \fn{u8::saturating_add}.
+
+\section{Changement d'échelle : interpolation}
+
+Pour agrandir une image il faut inventer des pixels entre les pixels existants. Trois méthodes, de plus en plus fines et coûteuses.
+
+\subsection{Plus proche voisin (copie de pixels)}
+Chaque colonne et chaque rangée est recopiée. Pour un facteur $2$ :
+\[
+\begin{pmatrix}12&14\\15&17\end{pmatrix}\ \longrightarrow\
+\begin{pmatrix}12&12&14&14\\12&12&14&14\\15&15&17&17\\15&15&17&17\end{pmatrix}.
+\]
+Rapide mais crée des blocs (effet d'escalier). \emph{Rust} : \fn{replicate(img,k)} ou \fn{resize(...,Interpolation::Nearest)}.
+
+\subsection{Bilinéaire (4 voisins)}
+Fonction bilinéaire des 4 pixels voisins. Principe 1D : $y_i=x_i$ et $y_{i+1/2}=\dfrac{x_i+x_{i+1}}{2}$.
+Pour le dernier point on extrapole linéairement : $x_{N+1}=2x_N-x_{N-1}$. \emph{Rust} : \fn{linear_upsample2_1d} (1D), \fn{resize(...,Bilinear)} (2D).
+
+\subsection{Bicubique (16 voisins)}
+Même raisonnement avec quatre échantillons :
+\[
+  y_{i+1/2}=\frac{-x_{i-1}+9x_i+9x_{i+1}-x_{i+2}}{16}.
+\]
+Aux bords il manque des échantillons ; le cours propose deux extrapolations : \textbf{parabolique} à distance 1 et \textbf{linéaire} à distance 2,
+\[
+  x_{-1}=3x_0-3x_1+x_2,\qquad x_{N}=3x_{N-1}-3x_{N-2}+x_{N-3},\qquad x_{N+1}=2x_N-x_{N-1}.
+\]
+Pour un zoom $\times3$ on obtient
+\[
+  y_{i+1/3}=\frac{-5x_{i-1}+60x_i+30x_{i+1}-4x_{i+2}}{81},\qquad
+  y_{i+2/3}=\frac{-4x_{i-1}+30x_i+60x_{i+1}-5x_{i+2}}{81}.
+\]
+\emph{Rust} : \fn{cubic_upsample2_1d} et \fn{cubic_upsample3_1d} reprennent exactement ces formules (et un test vérifie qu'elles reproduisent une droite sans erreur).
+En 2D, \fn{resize(...,Bicubic)} utilise le noyau cubique de Keys ($a=-\tfrac12$) dont le poids au demi-pixel redonne $(-1,9,9,-1)/16$.
+
+\begin{enclair}
+Agrandir une photo, c'est étirer un tissu à motifs : il faut deviner la couleur des fils qui apparaissent entre les anciens. Le plus proche voisin copie le fil d'à côté
+(marches). Le bilinéaire fait la moyenne des quatre fils voisins (lisse mais un peu flou). Le bicubique regarde seize fils et ajuste une courbe douce (plus net).
+\end{enclair}
+
+\begin{figure}[ht]
+\centering
+\fig{09_zoom_plus_proche_voisin}{plus proche voisin}\hfill
+\fig{10_zoom_bilineaire}{bilinéaire}\hfill
+\fig{11_zoom_bicubique}{bicubique}
+\caption[Agrandissement $\times4$ de la version $64\times48$]{Agrandissement $\times4$ de la version $64\times48$ (\fn{interpolation::resize}).}
+\end{figure}
+
+\paragraph{Correspondance des coordonnées.} Le centre du pixel $(x,y)$ de la sortie est reporté dans la source par
+$s_x=(x+\tfrac12)\,\dfrac{\text{largeur source}}{\text{largeur sortie}}-\tfrac12$ ; les bords sont traités par réplication.

@@ -1,0 +1,142 @@
+\chapter{Images binaires}
+
+Les images binaires ($0$ : fond, $1$ : objet) ont leurs techniques propres. Elles sont utiles pour traiter les résultats de segmentation.
+
+\section{Connexité}
+
+Deux pixels sont voisins de deux façons possibles.
+\begin{itemize}
+  \item \textbf{Connexité-4} : $p$ et $q$ sont connexes-4 si $q\in N_4(p)$ (haut, bas, gauche, droite).
+  \item \textbf{Connexité-8} : $q\in N_8(p)$ (les 4 précédents plus les 4 diagonales).
+\end{itemize}
+Le nombre d'objets que l'on voit dépend de la connexité choisie : trois pixels en diagonale forment \textbf{3 objets} en connexité-4 mais \textbf{1 seul} en connexité-8.
+\emph{Conseil du cours} : connexité-4 pour les \textbf{régions}, connexité-8 pour les \textbf{contours} (ainsi une région 4-connexe a un contour 8-connexe et réciproquement).
+\emph{Rust} : \fn{enum Connectivity}, \fn{N4}, \fn{N8}.
+
+\section{Distances discrètes}
+
+\begin{itemize}
+  \item \textbf{Distance D4} (Manhattan) : $D_4(p,q)=|x-s|+|y-t|$. Les points à $D_4\le r$ forment un \emph{diamant} ($13$ points pour $r=2$).
+  \item \textbf{Distance D8} (échiquier) : $D_8(p,q)=\max(|x-s|,|y-t|)$. Les points à $D_8\le r$ forment un \emph{carré} ($25$ points pour $r=2$).
+\end{itemize}
+\emph{Rust} : \fn{d4}, \fn{d8}, \fn{d_euclid}.
+
+\section{Codage de Freeman}
+
+Pour coder les directions on utilise le code de Freeman. En connexité 8 :
+\[
+\begin{matrix}3&2&1\\4&\times&0\\5&6&7\end{matrix}
+\]
+($0$ = est, $1$ = nord-est, $2$ = nord, \dots) ; en connexité 4 (peu utilisé) : $0$ = est, $1$ = nord, $2$ = ouest, $3$ = sud. On code un contour en partant d'un pixel (en haut à gauche) et en tournant
+dans le sens des aiguilles d'une montre : la \textbf{chaîne de Freeman} est la suite des directions entre pixels consécutifs.
+
+\paragraph{Rust.} \fn{freeman8(dx,dy)}, \fn{freeman4}, \fn{chain_code(&contour)}. Pour \emph{obtenir} le contour, \fn{find_start} trouve le premier pixel objet (en haut à gauche) et \fn{trace_contour} le suit
+en connexité 8, dans le sens horaire (algorithme de Moore, arrêt par le critère de Jacob). Sur un carré $3\times3$ on obtient la chaîne $0,0,6,6,4,4,2,2$ : deux pas à l'est, deux au sud, deux à l'ouest, deux au nord.
+
+\section{Étiquetage en composantes connexes}
+
+Une \textbf{composante connexe} est un ensemble de pixels connexes appartenant à une même entité. Une image segmentée n'est qu'une suite de pixels : on veut donner une valeur commune à tous les pixels
+d'une région et une valeur \emph{différente} à chaque région (utilisé en post-segmentation).
+
+\begin{enclair}
+Tu as un dessin avec plusieurs taches d'encre séparées. Pour les compter, tu parcours la feuille ligne par ligne ; chaque fois que tu rencontres de l'encre, tu regardes si une tache connue est juste au-dessus ou à gauche.
+Si oui, tu lui donnes le même numéro ; sinon tu inventes un nouveau numéro. Ensuite tu relis la feuille dans l'autre sens pour fusionner les numéros qui désignaient en fait la même tache.
+\end{enclair}
+
+\subsection{Algorithme du cours (deux parcours, répétés)}
+\begin{enumerate}
+  \item \textbf{Premier parcours} (haut-gauche vers bas-droite) : chaque pixel objet reçoit la \emph{plus petite étiquette} parmi ses voisins déjà vus (haut et gauche), sinon une \emph{nouvelle étiquette}.
+  \item \textbf{Deuxième parcours} (bas-droite vers haut-gauche) : chaque pixel reçoit la plus petite étiquette parmi la sienne et celles de ses voisins du \emph{bas} et de \emph{droite}.
+  \item Parfois deux parcours ne suffisent pas (exemple : région en \textbf{spirale}) : on continue \emph{dans un sens puis dans l'autre} jusqu'à ce qu'il n'y ait plus de changement d'étiquettes.
+\end{enumerate}
+Pour étiqueter des \textbf{contours} on procède de la même façon avec la connexité-8 : on regarde 4 voisins au lieu de 2 (haut-gauche, haut, haut-droite, gauche). Attention : l'épaisseur d'un contour doit être d'\textbf{un pixel}
+(il faut supprimer les pixels redondants, c'est-à-dire les non-maxima).
+
+\subsection{Version en un seul parcours}
+On peut ne faire qu'un parcours avec une \textbf{table d'équivalence} d'étiquettes (structure \emph{union-find}) : quand deux étiquettes « se rencontrent » sur un pixel, on les déclare équivalentes ; une seconde lecture
+remplace chaque étiquette par le représentant de sa classe. C'est plus rapide.
+
+\paragraph{Rust.} \fn{label_two_pass(&img, conn)} suit pas à pas l'algorithme du cours ; \fn{label_union_find} utilise la table d'équivalence ; les deux sont renumérotées de $1$ à $n$
+dans l'ordre d'apparition (\fn{relabel_compact}) et un test vérifie qu'elles donnent \emph{exactement} le même résultat, y compris sur une spirale. \fn{count_components} donne le nombre d'objets.
+\begin{lstlisting}
+// premier parcours : plus petite etiquette parmi haut et gauche, sinon une nouvelle
+let best = forward_neighbors(conn).iter()
+    .filter_map(|&(dx, dy)| label_at(&lab, x as isize + dx, y as isize + dy))
+    .min();
+lab.set(x, y, best.unwrap_or_else(|| { next += 1; next - 1 }));
+\end{lstlisting}
+Nettoyage après segmentation : \fn{remove_small_components(img, conn, aire_min)} supprime les composantes trop petites (pixels seuls), \fn{fill_holes} remplit les trous (fond non relié au bord).
+
+\section{Fermeture des contours}
+
+Les méthodes de gradient ne donnent pas forcément des contours fermés : il y a des trous et des morceaux isolés. Pour obtenir une segmentation où contours et régions s'équivalent, il faut les \emph{fermer}.
+Plusieurs méthodes existent, « mais rien de facile » : suivi du meilleur chemin dans le gradient entre extrémités de contour (graphes de chemins, choix des plus courts ou plus forts), et le \textbf{seuillage par hystérésis}.
+
+\subsection{Seuillage par hystérésis}
+Deux seuils : le \textbf{seuil bas} (minimum pour être contour) et le \textbf{seuil haut} (minimum pour être contour d'un objet).
+\begin{enumerate}
+  \item seuiller avec le seuil haut ;
+  \item ajouter les pixels supérieurs au seuil bas qui sont \emph{connectés} aux précédents.
+\end{enumerate}
+On obtient des contours continus en gardant les faibles segments reliés à un contour sûr et en rejetant ceux qui flottent seuls.
+\emph{Rust} : \fn{hysteresis_threshold(&magnitude, bas, haut)} (propagation en connexité 8, utilisée par \fn{edges::canny}).
+
+\section{Morphologie mathématique}
+
+Les \textbf{opérateurs morphologiques} s'appliquent surtout aux images binaires (images de masques), mais aussi aux images en niveaux de gris. Ils modifient la \emph{forme} des objets : nettoyer le résultat d'une
+segmentation (remplir les trous, éliminer le bruit) ou le lisser. Ils sont caractérisés par un \textbf{élément structurant} $B$ (une petite forme, avec une origine) et par des transformations.
+Éléments classiques : la \emph{croix} $3\times3$ (connexité-4), le \emph{carré} $3\times3$ (connexité-8), le disque.
+
+\begin{enclair}
+L'élément structurant est un petit tampon que tu promènes sur l'image. \textbf{Érosion} : tu ne gardes un pixel que si le tampon posé dessus tient \emph{entièrement} dans l'objet ; l'objet rétrécit et les petites taches disparaissent.
+\textbf{Dilatation} : tu gardes un pixel dès que le tampon touche l'objet \emph{quelque part} ; l'objet gonfle et les petits trous se bouchent.
+\end{enclair}
+
+\begin{itemize}
+  \item \textbf{Érosion} $A\ominus B$ : on positionne l'origine de $B$ en chaque pixel $x$ ; si \emph{tous} les pixels de $B$ font partie de l'objet $A$, alors $x$ appartient à l'érodé. (Si un pixel du masque est fond, le pixel central devient fond.)
+  \item \textbf{Dilatation} $A\oplus B$ : $x$ appartient au dilaté si l'intersection entre $B$ (centré en $x$) et $A$ est non vide. (Si un pixel du masque est objet, le pixel central devient objet.)
+  \item \textbf{Ouverture} = érosion puis dilatation : supprime les petits objets et les ponts fins, lisse les contours.
+  \item \textbf{Fermeture} = dilatation puis érosion : bouche les petits trous, relie des fragments proches.
+\end{itemize}
+Attention au \textbf{nombre d'objets} : une érosion peut séparer un objet en deux, une dilatation peut en fusionner deux. L'élément structurant compte : la dilatation par la croix (4-voisins) ajoute moins de pixels que par le carré (8-voisins).
+
+\paragraph{Gradients morphologiques.}
+\[
+  \underbrace{I-(I\ominus B)}_{\text{gradient interne}}\quad
+  \underbrace{(I\oplus B)-I}_{\text{gradient externe}}\quad
+  \underbrace{(I\oplus B)-(I\ominus B)}_{\text{gradient morphologique}}
+\]
+donnent respectivement le contour intérieur, le contour extérieur et un contour épais centré sur la frontière.
+
+\paragraph{Rust.}
+\begin{lstlisting}
+pub fn erode(img: &BinaryImage, se: &StructuringElement) -> BinaryImage {
+    let offs = se.offsets();                                    // cases actives du tampon
+    BinaryImage::from_fn(img.width, img.height, |x, y| {
+        offs.iter().all(|&(dx, dy)| img.is_set(x as isize + dx, y as isize + dy))   // TOUTES dans l'objet
+    })
+}
+// dilate : meme chose avec .any(...)   (le tampon touche l'objet)
+pub fn open(img, se)  -> BinaryImage { dilate(&erode(img, se), se) }
+pub fn close(img, se) -> BinaryImage { erode(&dilate(img, se), se) }
+\end{lstlisting}
+\fn{StructuringElement::square(n)}, \fn{cross()}, \fn{disk(r)}, \fn{from_connectivity}. Hors de l'image on considère du fond (les objets au bord sont donc érodés).
+\fn{gradient_internal}, \fn{gradient_external}, \fn{gradient_morphological} implémentent les trois gradients.
+
+\begin{figure}[ht]
+\centering
+\fig{30_masque_bruite}{masque (Otsu sur image bruitée)}\hfill
+\fig{31_ouverture}{ouverture (croix)}\hfill
+\fig{33_nettoyage_composantes}{composantes $<30$ px supprimées}\hfill
+\fig{35_gradient_morphologique}{gradient morphologique}
+\caption{Nettoyage et contours d'un masque binaire. L'ouverture et la suppression des petites composantes éliminent le bruit ; le gradient donne les frontières.}
+\end{figure}
+
+\section{Fil rouge : de l'image brute aux objets}
+
+\begin{enumerate}
+  \item \textbf{Image} (chap.~1) $\to$ améliorer contraste et supprimer le bruit (chap.~2, 3, 4) ;
+  \item \textbf{contours} (chap.~5) ou \textbf{seuillage / régions} (chap.~6) $\to$ masque binaire ;
+  \item \textbf{nettoyage} par morphologie et étiquetage (chap.~7) $\to$ une étiquette par objet, contours fermés, chaîne de Freeman.
+\end{enumerate}
+La commande \fn{imgproc demo} réalise ce parcours sur une scène synthétique et écrit chaque étape dans un fichier.

@@ -1,0 +1,147 @@
+\chapter{Segmentation}
+
+\section{But de la segmentation}
+
+La \textbf{segmentation} divise l'image en morceaux qui correspondent aux objets. On l'utilise pour séparer les entités de l'image, leur appliquer un traitement spécifique
+et interpréter le contenu. Dans la pratique, on construit une \textbf{image de masques} où chaque masque est une composante connexe (chapitre~7).
+
+\begin{enclair}
+Segmenter, c'est découper une photo avec des ciseaux le long des objets pour obtenir un puzzle : le ciel, la maison, l'herbe. L'ordinateur ne sait pas ce qu'est une maison ;
+il sait seulement regrouper des pixels qui se ressemblent ou isoler ceux qui forment une frontière.
+\end{enclair}
+
+La segmentation s'appuie sur :
+\begin{itemize}
+  \item les \textbf{discontinuités} : contours, changements abrupts, frontières entre régions ;
+  \item les \textbf{zones homogènes} : régions de mêmes couleurs, textures ou intensités.
+\end{itemize}
+Un contour fermé équivaut à une région (dualité régions/contours). Le cours rappelle qu'il n'existe pas de recette miracle : aucune méthode ne fonctionne pour toutes les images,
+les paramètres sont à tester au cas par cas, et évaluer un résultat dépend de l'application. Le pré-traitement et la prise de vue contrôlée facilitent beaucoup la tâche.
+
+\section{Le seuillage}
+
+Le seuillage est simple et très populaire. C'est une approche \emph{pixel} (ni région ni contour) : on l'utilise souvent en segmentation avec des post-traitements.
+Il peut être \textbf{global} (un seuil pour toute l'image), \textbf{local} (un seuil pour une portion) ou \textbf{adaptatif} (un seuil qui s'ajuste selon les parties de l'image).
+
+\subsection{Seuillage de base à deux classes}
+\[
+  g(x,y)=\begin{cases}1&\text{si } f(x,y)\ge T\\0&\text{si } f(x,y)<T\end{cases}
+\]
+Le résultat est une image binaire (qu'on affiche parfois en 0:255). Le problème est le choix de $T$. \emph{Rust} : \fn{threshold(img, t)} $\to$ \fn{BinaryImage}.
+
+\subsection{Seuillage multiple}
+$n$ seuils séparent l'image en $n+1$ classes : $g=0$ si $f<T_1$, $g=1$ si $T_1\le f<T_2$, \dots, $g=n$ si $f\ge T_n$. Il faut savoir combien de seuils et leurs valeurs ;
+le nombre de modes de l'histogramme indique souvent le nombre de classes. \emph{Rust} : \fn{multi_threshold(img, &[t1,t2])}.
+
+\subsection{Comment choisir le seuil ?}
+\begin{itemize}
+  \item une valeur obtenue par essais ;
+  \item la \textbf{moyenne} des tons de gris (\fn{threshold_mean}) ;
+  \item la valeur à \textbf{mi-chemin} entre ton maximum et minimum (\fn{threshold_midrange}) ;
+  \item une valeur qui \textbf{balance les deux sections} de l'histogramme (\fn{threshold_median}, la médiane des pixels) ;
+  \item un algorithme automatique : \textbf{Otsu}, Kittler\dots{} Chaque méthode donne un seuil différent ; il faut tester sur chaque application.
+\end{itemize}
+Avantages du seuillage d'histogramme : universel, temps réel, simple, efficace sur des histogrammes multimodaux. Inconvénients : il faut connaître le nombre de classes
+et il fait apparaître de faux éléments car il ignore la composante spatiale.
+
+\subsection{L'algorithme d'Otsu}
+On suppose deux surfaces (arrière-plan et objet). On balaie tous les seuils possibles $T$ ; pour chacun on calcule moyenne et variance de chaque classe
+(classe 1 : niveaux $<T$ ; classe 2 : niveaux $\ge T$), puis la \textbf{variance intra-classes}
+\[
+  \sigma_w^2(T)=P_1\,\sigma_1^2+P_2\,\sigma_2^2,\qquad
+  P_1=\sum_{i<T}\frac{h(i)}{NM},\quad P_2=\sum_{i\ge T}\frac{h(i)}{NM}.
+\]
+Le seuil optimal est celui qui rend $\sigma_w^2$ \textbf{minimale} : les classes sont alors bien regroupées.
+
+\begin{piege}
+Les formules de la diapositive écrivent $\mu_1=\frac1T\sum_{i<T}h(i)$ et $\sigma_1^2=\frac1T\sum(h(i)-\mu_1)^2$ : elles mélangent les \emph{effectifs} $h(i)$ avec les \emph{niveaux de gris} $i$ et ne sont pas
+la moyenne et la variance des niveaux. La version correcte pondère chaque niveau $i$ par son effectif :
+$\mu_1=\frac{\sum_{i<T}i\,h(i)}{\sum_{i<T}h(i)}$ et $\sigma_1^2=\frac{\sum_{i<T}(i-\mu_1)^2h(i)}{\sum_{i<T}h(i)}$ (idem pour la classe 2). C'est celle du code
+(\fn{within_class_variance}, \fn{otsu_from_histogram}).
+\end{piege}
+
+\paragraph{Rust.}
+\begin{lstlisting}
+pub fn otsu_from_histogram(h: &[u32; 256]) -> u8 {
+    let mut best_t = 0usize;
+    let mut best = f64::INFINITY;
+    for t in 1..256 {                                  // on balaie tous les seuils
+        if let Some(sw) = within_class_variance(h, t) { // P1*var1 + P2*var2
+            if sw < best { best = sw; best_t = t; }
+        }
+    }
+    best_t as u8
+}
+\end{lstlisting}
+(cas particulier : une image constante n'a pas de seuil séparateur, on renvoie sa valeur.)
+
+\subsection{Seuillage adaptatif}
+Un seuil global échoue quand l'\textbf{éclairage} n'est pas uniforme. Solutions :
+\begin{itemize}
+  \item \textbf{par sous-images} : on découpe l'image en tuiles et on traite chacune avec son propre seuil (Otsu). La taille des tuiles est importante. Avant de traiter une tuile, on vérifie la variance de ses niveaux :
+        \emph{pas besoin de segmenter si variance $<100$} (dans le cours, les quatre tuiles de coins sont ainsi ignorées). \emph{Rust} : \fn{adaptive_threshold_tiles(img, w, h, min_variance)} ;
+  \item \textbf{par voisinage} : un seuil par pixel, égal à la moyenne du voisinage $(2r+1)^2$ moins une constante $c$ ; calculé en temps constant par pixel grâce à une \emph{image intégrale}. \emph{Rust} : \fn{adaptive_threshold_mean(img, r, c)}.
+\end{itemize}
+
+\begin{figure}[ht]
+\centering
+\fig{25_otsu}{seuillage d'Otsu}\hfill
+\fig{26_adaptatif}{seuillage adaptatif (voisinage)}\hfill
+\fig{27_kmeans_3}{k-moyennes ($k=4$)}\hfill
+\fig{28_division_fusion}{division-fusion}
+\caption{Quelques segmentations de la scène synthétique. Le seuil d'Otsu trouvé est $130$. Les aplats parfaits donnent des résultats propres ; sur des images naturelles les paramètres demandent plus de réglages.}
+\end{figure}
+
+\section{L'algorithme des k-moyennes}
+
+On veut diviser les points en $k$ groupes (\emph{clusters}), $k$ étant donné. Le \textbf{centre} d'un groupe est la moyenne de ses éléments (pixels). Quatre étapes :
+\begin{enumerate}
+  \item partitionnement des données en $k$ sous-ensembles non vides ;
+  \item calcul des centres des groupes de la partition courante ;
+  \item chaque donnée est affectée au groupe dont le centre est le plus proche ;
+  \item retour à l'étape 2 ; arrêt lorsque les groupes sont à peu près constants.
+\end{enumerate}
+Appliquée à l'\emph{intensité} (un nombre par pixel) ou à la \emph{couleur} (trois nombres RVB), elle segmente l'image en $k$ tons ou $k$ couleurs dominantes.
+
+\begin{enclair}
+Tu as des billes de couleurs mélangées et tu veux $k=3$ tas. Tu poses trois pions au hasard ; chaque bille va vers le pion le plus proche ; tu déplaces chaque pion au milieu de son tas ;
+tu recommences. Au bout de quelques tours, plus aucune bille ne change de tas : c'est fini.
+\end{enclair}
+
+\paragraph{Rust.} \fn{kmeans::<D>(points, k, max_iter)} est générique sur la dimension $D$ (1 pour l'intensité, 3 pour la couleur) ;
+\fn{kmeans_gray} et \fn{kmeans_color} reconstruisent l'image en remplaçant chaque pixel par le centre de son groupe. L'initialisation est déterministe (premier point, puis point le plus éloigné des centres déjà choisis)
+pour que les résultats soient reproductibles.
+
+\section{Du pixel à la région}
+
+Le seuillage ne produit pas forcément des régions connexes ; il faut « nettoyer » : éliminer les pixels seuls et conserver les régions (opérations du chapitre~7). Les méthodes de segmentation
+en \textbf{régions} conservent la connexité.
+
+\subsection{Division-fusion (\emph{split and merge})}
+\begin{itemize}
+  \item \textbf{Division} : on divise récursivement tout bloc non homogène selon un \emph{prédicat} (variance, $\max-\min$, \dots) en 4 sous-blocs ; l'image est stockée dans un \textbf{quadtree}
+        (arbre dont chaque feuille non homogène est subdivisée en 4) ;
+  \item \textbf{Fusion} : on regroupe les blocs \emph{adjacents} dont la réunion reste homogène.
+\end{itemize}
+\emph{Rust} : \fn{split_and_merge(img, Homogeneity::Range(t) ou Variance(t), min_size)} renvoie une \fn{LabelImage}. Les statistiques (effectif, somme, somme des carrés, min, max) d'une réunion de blocs se calculent
+à partir de celles de ses parties, ce qui évite de reparcourir les pixels. Les blocs voisins sont trouvés en une passe sur une carte \og pixel $\to$ bloc\fg{}.
+
+\begin{piege}
+Le résultat de la fusion dépend de l'ordre dans lequel on examine les paires de blocs adjacents. Le cours ne spécifie pas cet ordre ; le code suit l'ordre de balayage de l'image.
+\end{piege}
+
+\subsection{Croissance de régions}
+On part d'un \textbf{germe} (pixel initial, choisi par un humain ou automatiquement en évitant les zones de fort gradient) et on y ajoute les pixels voisins qui satisfont un critère d'appartenance
+(\emph{prédicat}) : variance faible, niveau de gris proche, etc. Le prédicat peut être constant, relatif, ou \emph{dynamique} (il évolue avec la région).
+
+\emph{Rust} : \fn{region_growing(img, &seeds, tolerance)} absorbe en connexité 4 les voisins dont le niveau diffère d'au plus \fn{tolerance} de la \emph{moyenne courante} de la région (prédicat dynamique) ;
+\fn{auto_seeds(img, n, min_dist)} choisit les germes aux pixels de plus faible gradient de Sobel, espacés d'au moins \fn{min_dist}.
+
+\begin{figure}[ht]
+\centering
+\fig{29_croissance_regions}{croissance de régions (5 germes automatiques)}
+\caption[Chaque région reçoit un gris différent]{Chaque région reçoit un gris différent (\fn{LabelImage::to_gray_palette}).}
+\end{figure}
+
+\paragraph{Critères, prédicats et paramètres.} Dans toutes les méthodes il y a des paramètres : seuil constant, relatif, ou trouvé par un algorithme ; prédicat constant ou dynamique ; critère
+par rapport à la région (niveau de gris, couleur, gradient ; moyenne, variance, max/min). Rien d'universel : il faut tester.

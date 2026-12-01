@@ -1,0 +1,145 @@
+\chapter{Convolution et filtrage spatial}
+
+\section{Trois façons de modifier un pixel}
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Transformation & Ce que l'on lit & Formule\\
+\midrule
+ponctuelle & le pixel seul & $g(x_0,y_0)=T\bigl[f(x_0,y_0)\bigr]$\\
+locale & ses voisins & $g(x_0,y_0)=T\bigl[f(V)\bigr]$, $V$ = voisinage de $(x_0,y_0)$\\
+globale & toute l'image & $g(x_0,y_0)=T\bigl[f(x,y)\bigr]$ (par exemple la transformée de Fourier)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+La convolution est une transformation \textbf{locale}.
+
+\section{La convolution numérique}
+
+\begin{enclair}
+Prends une petite fenêtre de 3 sur 3 carreaux et fais-la glisser sur la photo. À chaque position : tu poses la fenêtre sur 9 pixels, tu multiplies chacun
+par le nombre écrit sur la fenêtre, tu additionnes tout, et tu écris le résultat dans la nouvelle image, au centre de la fenêtre. Cette fenêtre de nombres s'appelle
+le \emph{masque}, le \emph{noyau}, le \emph{filtre} ou le \emph{kernel} (quatre noms pour la même chose). C'est ce que le cours appelle une \og sommation de multiplications\fg.
+\end{enclair}
+
+En 1D, la convolution de $f$ par $h$ est $g(x)=(f*h)(x)=\sum_{k}h(x-k)\,f(k)$. En 2D, pour une image $I$ et un filtre de coefficients $\text{filtre}(u,v)$ :
+\[
+  I'(i,j)=\sum_{u}\sum_{v} I(i-u,\,j-v)\cdot\text{filtre}(u,v).
+\]
+Les diapositives 8 à 11 déroulent le calcul pour un noyau $3\times3$ $K$ et $R=I*K$ :
+\[
+  R(x,y)=\sum_{u=0}^{2}\sum_{v=0}^{2} I(x-1+u,\;y-1+v)\,K(u,v),
+\]
+donc $R(1,1)=I(0,0)K(0,0)+I(1,0)K(1,0)+I(2,0)K(2,0)+\dots+I(2,2)K(2,2)$ (neuf termes). Un filtre est généralement (mais pas toujours) de taille
+\textbf{impaire} et \textbf{symétrique} ($3\times3$, $5\times5$, $7\times7$) pour avoir un pixel central bien défini. Par convention pratique, l'image résultat
+a la \textbf{même taille} que l'originale.
+
+\begin{piege}
+La formule du cours, avec $I(i-u,j-v)$, est la \emph{convolution} mathématique : le noyau est retourné de $180^\circ$. Les exemples des diapositives 8 à 11 (écrits avec $I(x-1+u,\dots)$)
+appliquent le noyau \emph{tel qu'il est écrit} : c'est la \emph{corrélation}. Pour un noyau symétrique (moyenneur, gaussien, Laplacien) les deux donnent le même résultat ; pour Sobel ou Prewitt
+elles diffèrent par le signe. Le code propose les deux : \fn{correlate} (comme dans les exemples du cours) et \fn{convolve} (noyau retourné, \fn{Kernel::flipped}). Les opérateurs de contours du chapitre~5 utilisent \fn{correlate}.
+\end{piege}
+
+\textbf{Exemple chiffré.} Pour l'image $\begin{pmatrix}1&2&3\\4&5&6\\7&8&9\end{pmatrix}$ et le noyau $K=\begin{pmatrix}1&0&-1\\2&0&-2\\1&0&-1\end{pmatrix}$ appliqué en son centre :
+$R(1,1)=(1-3)+2(4-6)+(7-9)=-8$ (c'est le test \fn{calcul_manuel_r11}).
+
+\paragraph{Rust.} Un noyau est un \fn{Kernel} (largeur, hauteur, coefficients) dont le point d'ancrage est le centre. Le c\oe ur du calcul :
+\begin{lstlisting}
+for v in 0..k.height {
+    let yy = resolve(y as isize + v as isize - cy, img.height, border);
+    for u in 0..k.width {
+        let xx = resolve(x as isize + u as isize - cx, img.width, border);
+        if let (Some(px), Some(py)) = (xx, yy) {
+            acc += k.get(u, v) * img.get(px, py);      // sommation de multiplications
+        }
+    }
+}
+\end{lstlisting}
+
+\section{Que faire aux bords de l'image ?}
+
+Quand la fenêtre déborde, des voisins manquent. Le cours liste des solutions en précisant qu'il n'y a pas de solution miracle ; elles sont toutes codées (\fn{enum Border}) :
+\begin{center}
+\begin{tabular}{@{}lp{10.5cm}@{}}
+\toprule
+\fn{Zero} & les pixels hors image valent $0$ (les bords s'assombrissent avec un moyenneur) ;\\
+\fn{Partial} & convolution partielle : on n'utilise que la partie du noyau qui tombe dans l'image, puis on renormalise ;\\
+\fn{Mirror} & miroir de l'image : $f(-x,y)=f(x,y)$ ;\\
+\fn{Replicate} & on répète le pixel du bord (non cité par le cours mais très courant).\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Normalisation}
+
+Le résultat de la convolution est divisé par la \textbf{somme des coefficients} du masque. Pour ne pas modifier la luminance globale, cette somme doit valoir $1$.
+Sans normalisation, un masque de neuf coefficients $1$ rendrait l'image neuf fois trop claire. \fn{Kernel::normalized} fait cette division
+(sauf si la somme est nulle, cas des masques de dérivation) ; \fn{filter_gray} normalise, arrondit et tronque dans $[0,255]$.
+
+\section{Deux familles de filtres}
+
+\begin{itemize}
+  \item \textbf{Passe-bas} : atténue le bruit et les détails (basses fréquences), d'où le \emph{lissage}.
+  \item \textbf{Passe-haut} : accentue détails et contours (hautes fréquences), d'où l'\emph{accentuation} (chapitres 4 et 5).
+\end{itemize}
+
+\subsection{Le filtre moyenneur}
+Tous les coefficients sont égaux : $\frac19\begin{pmatrix}1&1&1\\1&1&1\\1&1&1\end{pmatrix}$ (ou le masque de $1$ avec la division faite à part). Chaque pixel est remplacé
+par la \textbf{moyenne de ses voisins} : on réduit le bruit et les détails sans importance, mais on \emph{brouille} l'image. Plus le filtre est grand ($3\times3$, $5\times5$, $7\times7$, $15\times15$),
+plus le flou est fort. \emph{Rust} : \fn{mean_kernel(size)}, \fn{mean_filter(img,size,border)}.
+
+\subsection{Le filtre gaussien}
+Le moyenneur traite tous les voisins pareil. Le gaussien donne \textbf{plus de poids au centre} selon une cloche :
+\[
+  w(x,y)\propto\exp\!\Bigl(-\frac{x^2+y^2}{2\sigma^2}\Bigr).
+\]
+Le noyau $5\times5$ entier du cours, divisé par $98$ (la somme des coefficients), est
+\[
+  \frac1{98}\begin{pmatrix}1&2&3&2&1\\2&6&8&6&2\\3&8&10&8&3\\2&6&8&6&2\\1&2&3&2&1\end{pmatrix}.
+\]
+Il donne un meilleur lissage et une meilleure réduction du bruit que le moyenneur, avec un flou plus naturel. \emph{Rust} : \fn{gaussian_kernel_course_5x5()}, \fn{gaussian_kernel(size,sigma)}, \fn{gaussian_filter}.
+
+\begin{enclair}
+Le moyenneur est un flou \og à l'emporte-pièce\fg{} : un voisin lointain compte autant qu'un voisin proche. Le gaussien est un flou \og de bon sens\fg{} : les voisins proches comptent beaucoup,
+les lointains peu, comme une tache d'encre qui s'étale en s'estompant.
+\end{enclair}
+
+\subsection{Le filtre médian (non linéaire)}
+Pour nettoyer le bruit il existe mieux que ces deux filtres : le \textbf{filtre médian}. Il remplace le pixel par la valeur \textbf{médiane} de son voisinage $N\times N$.
+Comme il ne peut pas s'écrire comme un produit de convolution (pas de coefficients), il est dit \textbf{non linéaire}.
+
+\textbf{Exemple du cours.} Voisinage $\begin{pmatrix}30&10&20\\10&250&20\\25&10&30\end{pmatrix}$ ; le $250$ est du bruit.
+Valeurs triées : $10,10,10,20,20,25,30,30,250$ ; la médiane (5\textsuperscript{e} valeur) est $20$, alors que la moyenne vaut $45$ : la moyenne étale le bruit, la médiane l'ignore.
+
+\begin{figure}[ht]
+\centering
+\fig{12_poivre_sel}{bruit « poivre et sel » (5 \%)}\hfill
+\fig{13_moyenne_3x3}{moyenne $3\times3$}\hfill
+\fig{14_mediane_3x3}{médian $3\times3$}\hfill
+\fig{15_gaussien_5x5}{gaussien $5\times5$ (bruit gaussien)}
+\caption{Nettoyage du bruit. Le médian supprime le bruit poivre et sel en conservant les contours ; la moyenne le dilue en rendant l'image floue.}
+\end{figure}
+
+\subsection{Filtres minimum et maximum}
+Même principe avec le plus petit ou le plus grand voisin. Le filtre \textbf{minimum} élargit les points sombres (poivre), le \textbf{maximum} les points clairs (sel) :
+le cours les compare au médian sur la maison bruitée (\og Min V8\fg, \og Max V8\fg, \og Médian V8\fg).
+
+\paragraph{Rust.}
+Un filtre d'ordre générique rassemble le voisinage, le trie et laisse choisir une valeur :
+\begin{lstlisting}
+pub fn rank_filter(img: &GrayImage, size: usize, border: Border,
+                   pick: impl Fn(&[u8]) -> u8) -> GrayImage { /* rassemble, trie, pick(&window) */ }
+pub fn median_filter(img: &GrayImage, size: usize, border: Border) -> GrayImage {
+    rank_filter(img, size, border, |w| w[w.len() / 2])      // valeur du milieu
+}
+pub fn min_filter(...) -> GrayImage { rank_filter(img, size, border, |w| w[0]) }
+pub fn max_filter(...) -> GrayImage { rank_filter(img, size, border, |w| w[w.len() - 1]) }
+\end{lstlisting}
+
+\section{Noyaux séparables}
+
+Un noyau qui est le produit d'une colonne par une ligne, $K=c\,r^{\mathsf T}$, se calcule en deux passes 1D (horizontale puis verticale) au lieu d'une passe 2D :
+$\bigO{n}$ opérations par pixel au lieu de $\bigO{n^2}$ pour un noyau $n\times n$. C'est le cas du gaussien, de Prewitt et de Sobel (chapitre~5).
+\emph{Rust} : \fn{outer_kernel(col,row)} construit le noyau, \fn{convolve_separable} l'applique en deux passes ; un test vérifie que les deux méthodes coïncident.

@@ -1,0 +1,16 @@
+[package]
+name = "imgproc"
+version = "0.1.0"
+edition = "2021"
+description = "Traitement d'images en Rust pur : implémentation du cours (chapitres 1 à 7)"
+
+[lib]
+name = "imgproc"
+path = "src/lib.rs"
+
+[[bin]]
+name = "imgproc"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3

@@ -1,0 +1,45 @@
+\chapter{Glossaire}
+
+\begin{longtable}{@{}p{3.6cm}p{3.4cm}p{7cm}@{}}
+\toprule
+Terme & Anglais & Sens\\
+\midrule\endfirsthead
+\toprule Terme & Anglais & Sens\\ \midrule\endhead
+\bottomrule\endlastfoot
+pixel & pixel & plus petit élément d'une image, porte une valeur\\
+niveau de gris & gray level & valeur d'un pixel de $0$ (noir) à $255$ (blanc)\\
+échantillonnage & sampling & choix des positions de mesure (nombre de pixels)\\
+quantification & quantization & choix des valeurs permises (nombre de niveaux)\\
+histogramme & histogram & nombre de pixels pour chaque niveau\\
+dynamique & dynamic range & intervalle $[\min,\max]$ des valeurs présentes\\
+luminance & brightness & moyenne des pixels\\
+contraste & contrast & écart-type ou $\max-\min$\\
+LUT & look up table & table de correspondance niveau $\to$ nouveau niveau\\
+égalisation & equalization & aplatissement de l'histogramme\\
+interpolation & interpolation & calcul de valeurs entre pixels existants\\
+noyau, masque & kernel, mask & matrice de coefficients d'un filtre\\
+convolution & convolution & somme pondérée du voisinage par un noyau\\
+passe-bas / passe-haut & low-pass / high-pass & garde les basses / hautes fréquences\\
+médian & median & valeur du milieu d'un ensemble trié\\
+fréquence (image) & frequency & rapidité de variation de l'intensité\\
+spectre & spectrum & module de la transformée de Fourier\\
+FFT & fast Fourier transform & algorithme rapide de la transformée de Fourier\\
+bruit & noise & variations parasites (poivre et sel, gaussien, périodique)\\
+contour & edge & variation brusque d'intensité\\
+gradient & gradient & vecteur des dérivées en $x$ et $y$\\
+Laplacien & Laplacian & somme des dérivées secondes\\
+hystérésis & hysteresis & seuillage à deux seuils avec connexité\\
+accumulateur & accumulator & matrice de votes de la transformée de Hough\\
+segmentation & segmentation & découpage de l'image en régions\\
+seuillage & thresholding & comparaison de chaque pixel à un seuil\\
+germe & seed & pixel de départ d'une croissance de région\\
+prédicat & predicate & condition d'homogénéité\\
+quadtree & quadtree & arbre dont chaque nœud a 4 fils (division en 4)\\
+connexité & connectivity & relation de voisinage (4 ou 8)\\
+composante connexe & connected component & ensemble de pixels connexes\\
+étiquetage & labeling & attribution d'un numéro par composante\\
+élément structurant & structuring element & forme qui parcourt l'image en morphologie\\
+érosion / dilatation & erosion / dilation & rétrécit / gonfle les objets\\
+ouverture / fermeture & opening / closing & érosion puis dilatation / l'inverse\\
+chaîne de Freeman & Freeman chain code & suite de directions décrivant un contour\\
+\end{longtable}

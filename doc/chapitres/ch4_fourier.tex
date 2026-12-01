@@ -1,0 +1,150 @@
+\chapter{Transformée de Fourier}
+
+\section{Les fréquences dans un signal et dans une image}
+
+Un signal peut être décomposé en une \emph{somme d'ondes sinusoïdales} de fréquences différentes : les basses fréquences varient lentement, les hautes fréquences varient vite.
+La première diapositive du chapitre montre quatre ondes (de très aiguë à très grave) dont la \textbf{somme} donne un signal compliqué.
+
+\begin{enclair}
+Un accord de piano contient plusieurs notes jouées ensemble : une note grave (basse fréquence) et des notes aiguës (hautes fréquences). Tes oreilles savent les séparer.
+La transformée de Fourier est une \og oreille mathématique\fg{} qui sépare les notes d'une image.
+\end{enclair}
+
+Dans une image, \textbf{fréquence = changement d'intensité} :
+\begin{itemize}
+  \item \textbf{basses fréquences} : changements lents, régions homogènes, flou (un ciel, un dégradé doux) ;
+  \item \textbf{hautes fréquences} : changements brusques, contours, détails fins, bruit.
+\end{itemize}
+La plus grande partie de l'énergie d'une image se situe dans les basses fréquences. Le profil d'intensité d'une ligne (chapitre~1) l'illustre : plateaux = basses fréquences, sauts = hautes fréquences.
+
+\section{La transformée de Fourier}
+
+On passe du \textbf{domaine spatial} (l'image, axes $x,y$) au \textbf{domaine fréquentiel} (le spectre, axes $u,v$). Pour une image $f$ de taille $M\times N$,
+\[
+  F(u,v)=\sum_{x=0}^{M-1}\sum_{y=0}^{N-1} f(x,y)\,e^{-2\pi i\left(\frac{ux}{M}+\frac{vy}{N}\right)},
+  \qquad
+  f(x,y)=\frac1{MN}\sum_{u,v}F(u,v)\,e^{+2\pi i\left(\frac{ux}{M}+\frac{vy}{N}\right)}.
+\]
+La seconde formule est la transformée \textbf{inverse} : on repasse du spectre à l'image sans aucune perte.
+
+\paragraph{Nombres complexes.} La transformée d'une fonction réelle est une fonction \textbf{complexe} : $z=x+iy$ avec $i=\sqrt{-1}$. La sortie est donc \emph{deux images}
+(partie réelle et partie imaginaire). On utilise surtout la \textbf{norme}
+\[
+  |F(u,v)|=\sqrt{\operatorname{R\acute{e}el}^2+\operatorname{Imag}^2}.
+\]
+
+\paragraph{Lire le spectre.}
+\begin{itemize}
+  \item \textbf{loin du centre} : hautes fréquences ; \textbf{proche du centre} : basses fréquences ;
+  \item le \textbf{centre} est la fréquence zéro, la \emph{composante continue}, qui vaut la somme des pixels (donc la \textbf{moyenne} de l'image à un facteur près).
+\end{itemize}
+On affiche en général le \emph{spectre rehaussé} $\log\bigl(1+|F(u,v)|\bigr)$ : le centre est si brillant que, sans logarithme, tout le reste paraît noir.
+
+\begin{figure}[ht]
+\centering
+\fig{01_scene}{image originale}\hfill
+\fig{16_spectre}{spectre $\log(1+|F|)$ (centré)}
+\caption{Image et spectre rehaussé. Les traînées en croix correspondent aux contours verticaux et horizontaux ; la plus grande partie de l'énergie est au centre.}
+\end{figure}
+
+\section{La FFT}
+
+Calculer la définition ci-dessus directement coûte $\bigO{N^2}$ opérations pour un signal 1D de taille $N$. La \textbf{FFT} (\emph{Fast Fourier Transform}) le fait en $\bigO{N\log N}$.
+Algorithme de Cooley--Tukey pour $N$ puissance de $2$ : on sépare les échantillons d'indices pairs ($E$) et impairs ($O$), on calcule leurs transformées de taille $N/2$, puis on les recombine
+avec le facteur $w=e^{-2\pi i/N}$ (opération « papillon ») :
+\[
+  X_k=E_k+w^{k}O_k,\qquad X_{k+N/2}=E_k-w^{k}O_k,\qquad 0\le k<N/2 .
+\]
+
+\paragraph{De 1D à 2D.} La transformée 2D est séparable : une FFT 1D sur chaque \emph{ligne}, puis une FFT 1D sur chaque \emph{colonne}.
+
+\paragraph{Pré-traitement.} La FFT classique exige des dimensions en \textbf{puissances de 2} : on agrandit l'image en la remplissant avec des zéros (\emph{zero padding}).
+
+\paragraph{Inversion des quadrants.} La FFT brute place la fréquence zéro dans le coin. On échange les quadrants (1$\leftrightarrow$3 et 2$\leftrightarrow$4) pour la ramener au centre ;
+appliquée deux fois, l'opération redonne l'original.
+
+\paragraph{Rust.} \fn{fft_1d(&mut [Complex], inverse)}, \fn{to_complex_padded}, \fn{fft_2d}, \fn{fftshift}. Le c\oe ur de la FFT 1D :
+\begin{lstlisting}
+let sign = if inverse { 1.0 } else { -1.0 };
+let mut len = 2;
+while len <= n {                                    // papillons de taille 2, 4, 8, ...
+    let step = sign * 2.0 * PI / len as f64;
+    for start in (0..n).step_by(len) {
+        for k in 0..len / 2 {
+            let w = Complex::from_polar(1.0, step * k as f64);   // w^k
+            let u = a[start + k];
+            let v = a[start + k + len / 2] * w;
+            a[start + k] = u + v;                   // X_k       = E_k + w^k O_k
+            a[start + k + len / 2] = u - v;         // X_(k+N/2) = E_k - w^k O_k
+        }
+    }
+    len <<= 1;
+}
+\end{lstlisting}
+(précédée d'une permutation par inversion de bits ; pour la FFT inverse on change le signe de l'exposant et on divise par $N$). Les tests vérifient : signal constant $\to$ un seul pic
+à la fréquence $0$ ; impulsion $\to$ spectre plat ; sinus $\to$ deux pics ; aller-retour $\mathrm{FFT}^{-1}(\mathrm{FFT}(f))=f$.
+
+\section{Quelques transformées à connaître}
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Dans l'image & Dans le spectre\\
+\midrule
+un point blanc & un motif étalé sur tout l'espace\\
+un carré & un quadrillage de type sinus cardinal\\
+un sinus (rayures) & seulement deux points\\
+une gaussienne & une gaussienne\\
+des impulsions régulières & des impulsions régulières\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Règle utile : un objet \emph{petit} dans l'image donne un spectre \emph{large}, et inversement. De plus, \textbf{tourner l'image tourne la FFT du même angle}.
+
+\section{Filtrer dans le domaine fréquentiel}
+
+Chaîne complète : image $\to$ \textbf{FFT} $\to$ on modifie le spectre $\to$ \textbf{FFT}$^{-1}$ $\to$ image filtrée.
+
+\paragraph{Lien avec le chapitre 3.} Dans le domaine \emph{spatial}, filtrer, c'est \textbf{convoluer} ; dans le domaine \emph{fréquentiel}, c'est \textbf{multiplier} le spectre par un masque :
+\[
+  f*h\ \longleftrightarrow\ F\cdot H .
+\]
+(Théorème de convolution.) Les deux chapitres décrivent donc le même filtrage vu de deux côtés. Le cours précise que certains filtres définis directement dans le domaine fréquentiel
+(masques non multiplicatifs) n'ont pas d'équivalent en convolution spatiale.
+
+\begin{itemize}
+  \item \textbf{Passe-bas} : on met à zéro les pixels du spectre \emph{loin du centre} ; il ne reste que les basses fréquences, l'image devient floue.
+  \item \textbf{Passe-haut} : on met à zéro le \emph{centre} ; il ne reste que les contours. La moyenne étant supprimée, le résultat contient des valeurs négatives.
+  \item \textbf{Réduction de bruit périodique (notch)} : un bruit en rayures produit quelques points isolés dans le spectre ; on annule ces points et leurs symétriques, et l'image redevient propre.
+  \item \textbf{Bandes de fréquences} : on peut chercher le rayon du cercle qui contient 90\,\%, 95\,\%, 98\,\%, 99\,\%, 99{,}5\,\%, 99{,}9\,\% de l'information (énergie) de l'image.
+\end{itemize}
+
+\begin{piege}
+Le filtre \og idéal\fg{} (coupure brutale) provoque des \textbf{anneaux} (\emph{ringing}) autour des contours, bien visibles sur la figure ci-dessous. Un filtre gaussien dans le spectre,
+dont le masque s'atténue progressivement, les évite. Le zero padding peut aussi créer de légers effets de bord.
+\end{piege}
+
+\paragraph{Rehaussement de contraste.} On \textbf{additionne l'image originale et l'image filtrée passe-haut} : les contours sont renforcés. Cette addition vaut autant pour les traitements
+du domaine spectral que du domaine spatial. On peut ajouter ensuite une égalisation d'histogramme.
+
+\begin{figure}[ht]
+\centering
+\fig{17_passe_bas_FFT}{passe-bas idéal ($d_0=20$)}\hfill
+\fig{18_passe_haut_FFT}{passe-haut idéal ($|\cdot|$)}\hfill
+\fig{19_rehaussement_FFT}{original + 1,5 $\times$ passe-haut}
+\caption{Filtrage par FFT de la scène synthétique. Remarquer les anneaux autour du disque (filtre idéal).}
+\end{figure}
+
+\paragraph{Rust.} Un masque est une fonction $(du,dv)\mapsto[0,1]$, où $(du,dv)$ est le décalage par rapport au centre du spectre :
+\begin{lstlisting}
+pub fn ideal_lowpass(d0: f64)  -> impl Fn(f64, f64) -> f64   // 1 si distance <= d0, sinon 0
+pub fn ideal_highpass(d0: f64) -> impl Fn(f64, f64) -> f64
+pub fn gaussian_lowpass(d0: f64) -> impl Fn(f64, f64) -> f64 // exp(-d^2 / (2 d0^2))
+pub fn notch(centers: Vec<(f64, f64)>, radius: f64) -> impl Fn(f64, f64) -> f64
+
+// image -> padding -> FFT -> centrage -> masque -> decentrage -> FFT inverse -> recadrage
+pub fn filter_frequency(img: &GrayImage, mask: Mask) -> FloatImage
+\end{lstlisting}
+Fonctions de haut niveau : \fn{lowpass}, \fn{highpass}, \fn{enhance_with_highpass}, \fn{spectrum} (spectre rehaussé en image),
+\fn{energy_radius(img, fraction)} (rayon du cercle contenant une fraction donnée de l'énergie $\sum|F|^2$).

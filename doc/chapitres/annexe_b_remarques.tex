@@ -1,0 +1,32 @@
+\chapter{Remarques sur le cours et choix d'implémentation}
+
+Cette annexe rassemble, en une liste numérotée, les points où le cours est imprécis ou comporte une coquille, et la décision prise dans le code.
+
+\begin{enumerate}
+  \item \textbf{Multiplication d'images (chap.~2, diapositive 29).} Le cours écrit $S=\mathrm{Max}(f\times\text{ratio};255)$ ; il faut $\mathrm{Min}$. Le code sature à 255 (\fn{point_ops::multiply}).
+  \item \textbf{Convolution contre corrélation (chap.~3, diapositives 6 à 11).} La formule $I(i-u,j-v)$ est une convolution (noyau retourné) ; les exemples détaillés appliquent le noyau tel quel (corrélation).
+        Le code fournit \fn{correlate} et \fn{convolve}. Les deux coïncident pour les noyaux symétriques.
+  \item \textbf{Indices du noyau (chap.~3, diapositive 11).} Les expressions de $R(N-2,M-2)$ mélangent l'ordre des indices et contiennent un $K(0,3)$ qui n'existe pas dans un noyau $3\times3$ (indices $0$ à $2$) ; le calcul est celui des diapositives précédentes.
+  \item \textbf{Bords (chap.~3, diapositive 13).} « Pas de solution miracle » : quatre modes sont fournis (\fn{Border::Zero}, \fn{Replicate}, \fn{Mirror}, \fn{Partial}) ; le choix par défaut dans les commandes est \fn{Replicate}.
+  \item \textbf{Normalisation (chap.~3, diapositive 14).} On divise par la somme des coefficients si elle est non nulle ; pour un masque de dérivation (somme nulle) on ne divise pas, et on travaille en réels (\fn{FloatImage}) pour conserver le signe.
+  \item \textbf{Direction du gradient (chap.~5, diapositive 16).} $\arctan(G_y/G_x)$ est remplacé par \fn{atan2(Gy,Gx)} (quadrants, $G_x=0$).
+  \item \textbf{Axe vertical.} Dans le code $y$ croît vers le bas ; les contours « verticaux » sont donnés par $G_x$ et les « horizontaux » par $G_y$, avec les masques écrits tels que dans le cours.
+  \item \textbf{Formules d'Otsu (chap.~6, diapositive 19).} Moyenne et variance écrites sans pondérer les niveaux $i$ par $h(i)$ ; le code utilise la définition correcte pondérée. Si plusieurs seuils donnent la même variance minimale (cas de deux modes séparés par un grand vide), on garde le plus petit.
+  \item \textbf{Seuillage adaptatif par sous-images (chap.~6, diapositives 23-24).} Les tuiles de variance trop faible ne sont pas segmentées ; nous les mettons à $0$ (fond), choix non précisé par le cours.
+  \item \textbf{Ordre de fusion en division-fusion (chap.~6).} Non spécifié : on suit l'ordre de balayage, et le résultat en dépend (voir \fn{segmentation::split_and_merge}).
+  \item \textbf{Initialisation des k-moyennes (chap.~6).} L'étape « partitionnement en $k$ sous-ensembles non vides » est réalisée en choisissant $k$ centres initiaux (premier point, puis le plus éloigné des centres déjà choisis) pour que les exécutions soient reproductibles.
+  \item \textbf{Hough (chap.~5).} Le cours présente l'espace $(a,b)$ puis l'espace polaire $(\rho,\theta)$ ; les deux sont codés, mais seul le polaire est utilisable en pratique (pas de pente infinie).
+  \item \textbf{Connexité et contours (chap.~7).} Régions en connexité-4, contours en connexité-8 (conseil du cours). Hors de l'image, l'érosion considère du fond.
+  \item \textbf{Égalisation locale (chap.~2, diapositive 24).} Sur des aplats parfaits, la définition du cours donne du blanc ; c'est un artefact connu, non une erreur de programmation.
+  \item \textbf{FFT (chap.~4).} Le cours évoque la FFT des \emph{Numerical Recipes} et des bibliothèques existantes ; ici elle est réécrite (radix-2). Sans le zero padding, la taille de l'image doit déjà être une puissance de 2 ; \fn{to_complex_padded} s'en charge.
+  \item \textbf{Types numériques.} Les images 8 bits sont des \fn{u8}, les résultats intermédiaires des \fn{f32}, la FFT travaille en \fn{f64} pour limiter les erreurs d'arrondi.
+\end{enumerate}
+
+\section*{Idées pour aller plus loin}
+
+\begin{itemize}
+  \item filtres gaussiens et de Butterworth dans le domaine fréquentiel, transformée de Hough des cercles ;
+  \item opérations morphologiques en niveaux de gris (le minimum et le maximum de \fn{convolution} en sont déjà l'érosion et la dilatation) ;
+  \item histogramme couleur et conversion RVB $\to$ autres espaces de couleur ;
+  \item lecture/écriture PNG sans perte (nécessiterait une bibliothèque de décompression).
+\end{itemize}
